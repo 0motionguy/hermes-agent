@@ -694,12 +694,12 @@ export function olderPageReader(
   storedSessionId: string,
   scope: ProfileScope,
   page: null | Pick<SessionMessagesResponse, 'messages' | 'pagination'> | undefined
-): () => Promise<ChatMessage[]> {
+): () => Promise<ChatMessage[] | null> {
   let state = page ? tailStateFromPage(page) : undefined
 
   return async () => {
     if (!state?.possiblyTruncated) {
-      return []
+      return null
     }
 
     const usedCursor = Boolean(state.nextCursor)
@@ -707,6 +707,10 @@ export function olderPageReader(
       ? await getOlderSessionMessages(storedSessionId, scope, state.nextOffset, undefined, state.nextCursor)
       : await getOlderSessionMessages(storedSessionId, scope, state.nextOffset)
     state = tailStateFromPage(older, undefined, usedCursor ? state.nextOffset : undefined)
+
+    if (older.messages.length === 0 && !state.possiblyTruncated) {
+      return null
+    }
 
     return toChatMessages(older.messages)
   }
@@ -743,7 +747,7 @@ function oldestDurableRowId(messages: ChatMessage[]): number | undefined {
 export async function extendRefreshPageToOverlap(
   refreshedTail: ChatMessage[],
   previous: ChatMessage[],
-  readOlderPage: () => Promise<ChatMessage[]>,
+  readOlderPage: () => Promise<ChatMessage[] | null>,
   options?: OverlapExtendOptions
 ): Promise<ChatMessage[]> {
   if (!refreshedTail.length || !previous.length) {
@@ -774,7 +778,7 @@ export async function extendRefreshPageToOverlap(
       return refreshedTail
     }
 
-    let older: ChatMessage[]
+    let older: ChatMessage[] | null
 
     try {
       older = await readOlderPage()
@@ -787,8 +791,14 @@ export async function extendRefreshPageToOverlap(
       return refreshedTail
     }
 
-    if (!older.length) {
+    if (older === null) {
       return refreshedTail
+    }
+
+    // A page whose raw rows all hydrated to hidden (e.g. heartbeat / NO_REPLY)
+    // is not exhausted; keep paging within maxPages and shouldContinue.
+    if (older.length === 0) {
+      continue
     }
 
     const pageOldest = oldestDurableRowId(older)
@@ -802,7 +812,11 @@ export async function extendRefreshPageToOverlap(
     olderPages.push(older)
 
     if (sharesPrevious(older)) {
-      return [...olderPages.reverse().flat(), ...refreshedTail]
+      return [...olderPages.reverse(), refreshedTail].reduce((held, newerPage) => {
+        const joined = joinBoundaryToolResults(held, newerPage)
+
+        return [...joined.existing, ...joined.newerPage]
+      })
     }
 
     if (pageOldest !== undefined && pageOldest < oldestPrevious) {
