@@ -815,7 +815,7 @@ function reloadSubmissionId(
   isFailedTurn: boolean
 ): string | undefined {
   const replacesFailure =
-    isFailedTurn ||
+    (isFailedTurn && Boolean(messages[userIndex]?.submissionId)) ||
     targetAssistant?.errorSurface?.code === 'free_plan_limit' ||
     isAdmittedFailedTurn(messages, userIndex)
 
@@ -938,8 +938,9 @@ export function applyReloadOptimistic(state: ClientSessionState, plan: ReloadPla
       submissionId: plan.submissionId
     }
   } else {
-    if (messages[plan.userIndex].rowId === undefined && messages[plan.userIndex].submissionId) {
-      messages[plan.userIndex] = { ...messages[plan.userIndex], submissionId: undefined }
+    const target = messages[plan.userIndex]
+    if (target && target.rowId === undefined && target.submissionId) {
+      messages[plan.userIndex] = { ...target, submissionId: undefined }
     }
     for (let i = plan.userIndex + 1; i < end; i++) {
       const m = state.messages[i]
@@ -1023,7 +1024,7 @@ export function planRestore(messages: ChatMessage[], messageId: string, target?:
       ? visibleUserOrdinal(messages, sourceIndex)
       : target.userOrdinal
 
-  const submissionId = source.rowId === undefined ? randomUuid() : undefined
+  const submissionId = source.rowId === undefined && source.submissionId ? randomUuid() : undefined
 
   return {
     ...sourceAttachmentRefs(source),
@@ -1082,7 +1083,7 @@ export function planEdit(messages: ChatMessage[], edited: AppendMessage): EditPl
   // Failed turn: the optimistic user msg never reached the gateway, so a
   // truncate-by-ordinal would 422 — resubmit plainly instead.
   const isFailedTurn = isFailedUserTurn(messages, sourceIndex)
-  const submissionId = source.rowId === undefined ? randomUuid() : undefined
+  const submissionId = source.rowId === undefined && source.submissionId ? randomUuid() : undefined
 
   return {
     ...sourceAttachmentRefs(source),
