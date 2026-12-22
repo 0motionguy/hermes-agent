@@ -4585,8 +4585,8 @@ describe('resumeSession warm-cache mapping integrity', () => {
       }
 
       expect(params).toMatchObject({
-        defer_history: false,
-        omit_messages: false,
+        defer_history: true,
+        omit_messages: true,
         session_id: 'stored-A'
       })
 
