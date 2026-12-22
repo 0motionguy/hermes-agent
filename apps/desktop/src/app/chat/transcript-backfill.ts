@@ -728,6 +728,18 @@ export interface OverlapExtendOptions {
   /** Abort paging early if the caller's resume/refresh became stale. */
   shouldContinue?: () => boolean
 }
+function oldestDurableRowId(messages: ChatMessage[]): number | undefined {
+  let min: number | undefined
+
+  for (const message of messages) {
+    if (message.rowId !== undefined && (min === undefined || message.rowId < min)) {
+      min = message.rowId
+    }
+  }
+
+  return min
+}
+
 export async function extendRefreshPageToOverlap(
   refreshedTail: ChatMessage[],
   previous: ChatMessage[],
@@ -754,7 +766,8 @@ export async function extendRefreshPageToOverlap(
 
   const oldestPrevious = Math.min(...previousRowIds)
   const maxPages = options?.maxPages ?? REFRESH_OVERLAP_PAGE_LIMIT
-  let extended = refreshedTail
+  let frontierOldest = oldestDurableRowId(refreshedTail)
+  const olderPages: ChatMessage[][] = []
 
   for (let page = 0; page < maxPages; page += 1) {
     if (options?.shouldContinue && !options.shouldContinue()) {
@@ -778,13 +791,19 @@ export async function extendRefreshPageToOverlap(
       return refreshedTail
     }
 
-    extended = [...older, ...extended]
+    const pageOldest = oldestDurableRowId(older)
+    if (pageOldest === undefined || (frontierOldest !== undefined && pageOldest >= frontierOldest)) {
+      return refreshedTail
+    }
+    frontierOldest = pageOldest
+
+    olderPages.push(older)
 
     if (sharesPrevious(older)) {
-      return extended
+      return [...olderPages.reverse().flat(), ...refreshedTail]
     }
 
-    if (older.some(message => message.rowId !== undefined && message.rowId < oldestPrevious)) {
+    if (pageOldest !== undefined && pageOldest < oldestPrevious) {
       return refreshedTail
     }
   }
