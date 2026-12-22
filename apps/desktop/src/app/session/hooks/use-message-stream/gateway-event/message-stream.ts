@@ -3,7 +3,13 @@ import { type BillingBlock, mergeUsage } from '@hermes/shared'
 import { noteTurnSettled } from '@/app/session/hooks/use-session-actions/settled-turns'
 import { burstVibeHearts } from '@/components/chat/vibe-hearts'
 import { translateNow } from '@/i18n'
-import { type GatewayEventPayload, markQueuedPromptStarted } from '@/lib/chat-messages'
+import {
+  type ChatMessage,
+  type GatewayEventPayload,
+  markQueuedPromptStarted,
+  textPart,
+  userTurnAttachmentRefs
+} from '@/lib/chat-messages'
 import { coerceGatewayText, coerceThinkingText } from '@/lib/chat-runtime'
 import { playCompletionSound } from '@/lib/completion-sound'
 import { parseErrorSurface } from '@/lib/error-surface'
@@ -147,6 +153,80 @@ function chatOf(ctx: GatewayEventContext, runtimeId: string): string {
   return ctx.deps.sessionStateByRuntimeIdRef.current.get(runtimeId)?.storedSessionId || runtimeId
 }
 
+function hasExistingTurnPrompt(messages: readonly ChatMessage[], submissionId: string): boolean {
+  if (submissionId) {
+    const expectedId = `user-${submissionId}`
+
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      if (messages[i].role === 'user' && messages[i].id === expectedId) {
+        return true
+      }
+    }
+  }
+
+  const lastVisible = messages.findLast(message => !message.hidden)
+
+  return lastVisible?.role === 'user' && lastVisible.rowId === undefined
+}
+
+function dedupeAttachmentRefs(extracted: readonly string[] | undefined, wireRefs: readonly string[]): string[] {
+  const merged: string[] = []
+  const seen = new Set<string>()
+
+  for (const ref of [...(extracted ?? []), ...wireRefs]) {
+    if (!seen.has(ref)) {
+      seen.add(ref)
+      merged.push(ref)
+    }
+  }
+
+  return merged
+}
+
+/** Append a visible user bubble when a peer client (e.g. Mobile) starts a turn on a session
+ *  already open here. No-op when this window already holds the optimistic/queued prompt bubble. */
+function appendPeerUserPrompt(
+  messages: ChatMessage[],
+  payload: GatewayEventPayload | undefined,
+  admissionId: null | string,
+  turnId: string,
+  occurredAt: number
+): ChatMessage[] {
+  if (!payload || payload.display_kind || payload.user_prompt_deferred) {
+    return messages
+  }
+
+  const rawText = typeof payload.user_text === 'string' ? payload.user_text : ''
+  const wireRefs = Array.isArray(payload.user_attachment_refs)
+    ? payload.user_attachment_refs.filter((ref): ref is string => typeof ref === 'string' && ref.trim().length > 0)
+    : []
+
+  if (!rawText.trim() && wireRefs.length === 0) {
+    return messages
+  }
+
+  const submissionId = typeof payload.user_submission_id === 'string' ? payload.user_submission_id.trim() : ''
+
+  if (hasExistingTurnPrompt(messages, submissionId)) {
+    return messages
+  }
+
+  const extracted = rawText ? userTurnAttachmentRefs(rawText) : { refs: undefined, text: '' }
+  const attachmentRefs = dedupeAttachmentRefs(extracted.refs, wireRefs)
+  const id = submissionId ? `user-${submissionId}` : `user-peer-${turnId || admissionId || occurredAt}`
+
+  return [
+    ...messages,
+    {
+      id,
+      role: 'user',
+      parts: [textPart(extracted.text)],
+      timestamp: occurredAt,
+      ...(attachmentRefs.length ? { attachmentRefs } : {})
+    }
+  ]
+}
+
 /** message.start: arm the session for a new turn, unless it re-sends the current one. */
 function handleMessageStart(ctx: GatewayEventContext): boolean {
   const { deps, payload, sessionId, isActiveEvent } = ctx
@@ -216,18 +296,28 @@ function handleMessageStart(ctx: GatewayEventContext): boolean {
     }
 
     // A projected queued prompt drawn before this start is this turn's
-    // prompt from here on, even while its row is still on screen. A stopped
-    // reply with nothing visible after it is the reply this turn goes on with.
-    const messages = continueStoppedReply(markQueuedPromptStarted(state.messages), payload)
-    const admissionId = state.turnStartedAt === null && !ctx.event.replayed ? executionAdmission(ctx.event) : null
+    // prompt from here on, even while its row is still on screen. A peer
+    // client's human prompt arrives here before continueStoppedReply so it
+    // keeps any preceding stopped mark intact.
+    const admissionId = executionAdmission(ctx.event)
+    const withPeerPrompt = appendPeerUserPrompt(
+      markQueuedPromptStarted(state.messages),
+      payload,
+      admissionId,
+      turnId,
+      ctx.occurredAt
+    )
+    const messages = continueStoppedReply(withPeerPrompt, payload)
+    const serverStartAdmissionId = state.turnStartedAt === null && !ctx.event.replayed ? admissionId : null
 
     return {
       ...state,
       messages,
+      adoptedRunningTurn: state.adoptedRunningTurn || payload?.user_prompt_deferred === true,
       // Rows on screen now are earlier turns (or this turn's prompt): an
       // interim seal on one of them no longer means its call is running.
       turnAnchorId: messages.at(-1)?.id ?? null,
-      turnAnchorAdmissionId: executionAdmission(ctx.event),
+      turnAnchorAdmissionId: admissionId,
       failedTurnMessageId: null,
       busy: true,
       awaitingResponse: true,
@@ -241,7 +331,7 @@ function handleMessageStart(ctx: GatewayEventContext): boolean {
       // frame (#119569) can no longer claim its heartbeat-settled bubble.
       heartbeatSettledStreamId: null,
       streamTurnId: turnId || null,
-      serverTurnStart: admissionId ? { admissionId, at: ctx.occurredAt } : null,
+      serverTurnStart: serverStartAdmissionId ? { admissionId: serverStartAdmissionId, at: ctx.occurredAt } : null,
       // Keep the submit-time seed (submit.ts seedOptimistic) — resetting
       // here would hide the submit→accept round trip from the timer.
       // Backend-originated turns (queue drain elsewhere, goal follow-up)
