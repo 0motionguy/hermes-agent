@@ -723,10 +723,11 @@ export function olderPageReader(
 export interface OverlapExtendOptions {
   /** Maximum older pages to walk past the newest page (default: `REFRESH_OVERLAP_PAGE_LIMIT`). */
   maxPages?: number
+  /** Propagate older-page fetch errors instead of falling back to the newest page alone. */
+  propagateError?: boolean
   /** Abort paging early if the caller's resume/refresh became stale. */
   shouldContinue?: () => boolean
 }
-
 export async function extendRefreshPageToOverlap(
   refreshedTail: ChatMessage[],
   previous: ChatMessage[],
@@ -764,7 +765,11 @@ export async function extendRefreshPageToOverlap(
 
     try {
       older = await readOlderPage()
-    } catch {
+    } catch (error) {
+      if (options?.propagateError) {
+        throw error
+      }
+
       // A refresh failure must retain today's newest-page behavior.
       return refreshedTail
     }
