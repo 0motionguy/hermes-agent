@@ -714,7 +714,7 @@ export function useSessionTileActions({ requestGateway, runtimeId, scope, stored
         sessionId
       })
 
-      update(state => applyRewindOptimistic(state, plan.sourceIndex))
+      update(state => applyRewindOptimistic(state, plan.sourceIndex, plan.restoredMessage))
 
       try {
         applySurvivorRowIds(
@@ -727,7 +727,7 @@ export function useSessionTileActions({ requestGateway, runtimeId, scope, stored
             plan.sourceText,
             durableRowIdsForRebind(messages),
             true,
-            undefined,
+            plan.submissionId,
             plan.attachmentRefs
           )
         )
@@ -765,7 +765,7 @@ export function useSessionTileActions({ requestGateway, runtimeId, scope, stored
                   retryPlan.sourceText,
                   durableRowIdsForRebind(freshMessages),
                   true,
-                  undefined,
+                  retryPlan.submissionId,
                   retryPlan.attachmentRefs
                 )
               )
@@ -841,7 +841,7 @@ export function useSessionTileActions({ requestGateway, runtimeId, scope, stored
             plan.sourceText,
             durableRowIdsForRebind(messages),
             plan.confirmDeepTruncate,
-            undefined,
+            plan.submissionId,
             plan.attachmentRefs
           )
         )

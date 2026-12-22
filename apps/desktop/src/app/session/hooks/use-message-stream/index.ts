@@ -81,6 +81,7 @@ function shouldHydrateCompletedTurn({
   hasInlineError,
   localVisibleText,
   messages,
+  pendingBranchGroup,
   persistedTurn,
   sawAssistantPayload,
   unresolvedUserTail
@@ -91,6 +92,7 @@ function shouldHydrateCompletedTurn({
   hasInlineError: boolean
   localVisibleText: string
   messages: readonly ChatMessage[]
+  pendingBranchGroup: string | null
   persistedTurn?: PersistedTurn | null
   sawAssistantPayload: boolean
   unresolvedUserTail: boolean
@@ -100,7 +102,7 @@ function shouldHydrateCompletedTurn({
     !hasInlineError &&
     (!unresolvedUserTail || !finalText) &&
     !(localVisibleText && !finalText) &&
-    (adoptedRunningTurn || !sawAssistantPayload || hasMissingReceiptUserRow(messages, persistedTurn))
+    (adoptedRunningTurn || !sawAssistantPayload || (!pendingBranchGroup && hasMissingReceiptUserRow(messages, persistedTurn)))
   )
 }
 
@@ -1315,6 +1317,7 @@ export function useMessageStream({
           hasInlineError,
           localVisibleText,
           messages: nextMessages,
+          pendingBranchGroup: state.pendingBranchGroup,
           persistedTurn,
           sawAssistantPayload: state.sawAssistantPayload,
           unresolvedUserTail
