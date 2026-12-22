@@ -153,6 +153,26 @@ function chatOf(ctx: GatewayEventContext, runtimeId: string): string {
   return ctx.deps.sessionStateByRuntimeIdRef.current.get(runtimeId)?.storedSessionId || runtimeId
 }
 
+function matchesTailUserBubble(message: ChatMessage, submissionId: string, awaitingLocalStart: boolean): boolean {
+  const isProjection = message.id.startsWith('user-queued-') || message.id.startsWith('user-inflight-')
+
+  if (awaitingLocalStart) {
+    if (submissionId && message.rowId === undefined && !isProjection) {
+      const ownSubmission =
+        message.submissionId ||
+        (message.id.startsWith('user-') && !message.id.startsWith('user-peer') ? message.id.slice(5) : '')
+
+      if (ownSubmission && ownSubmission !== submissionId) {
+        return false
+      }
+    }
+
+    return true
+  }
+
+  return message.rowId === undefined && (!submissionId || isProjection)
+}
+
 function hasExistingTurnPrompt(
   messages: readonly ChatMessage[],
   submissionId: string,
@@ -183,9 +203,7 @@ function hasExistingTurnPrompt(
     }
 
     if (message.role === 'user') {
-      const isProjection = message.id.startsWith('user-queued-') || message.id.startsWith('user-inflight-')
-
-      return awaitingLocalStart || (message.rowId === undefined && (!submissionId || isProjection))
+      return matchesTailUserBubble(message, submissionId, awaitingLocalStart)
     }
 
     if (awaitingLocalStart && message.role === 'system') {

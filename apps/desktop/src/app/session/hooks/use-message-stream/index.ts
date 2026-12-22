@@ -1417,6 +1417,7 @@ export function useMessageStream({
           sawAssistantPayload: true,
           heartbeatSettledStreamId: standalone ? state.heartbeatSettledStreamId : null,
           awaitingResponse: false,
+          adoptedRunningTurn: false,
           busy: false,
           needsInput: false,
           interimBoundaryPending: false,
