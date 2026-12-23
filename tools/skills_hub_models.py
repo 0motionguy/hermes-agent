@@ -17,10 +17,6 @@ from agent.skill_utils import EXCLUDED_SKILL_DIRS
 logger = logging.getLogger("tools.skills_hub")
 
 
-# Explicit registries never participate in discovery, even without an index.
-EXPLICIT_SOURCE_IDS = frozenset({"skills-sh", "skills.sh", "clawhub"})
-
-
 def hub():
     """``tools.skills_hub`` resolved at call time: its cache / HTTP / index helpers are the test-patch targets
     (``patch("tools.skills_hub._read_index_cache")`` ...), so adapters look them up on every call, not at import."""

@@ -246,8 +246,7 @@ def _exact_name_hits(results, name: str):
     return [r for r in results if key in (_slug_key(r.name), _slug_key(_identifier_slug(r.identifier)))]
 
 
-def _resolve_short_name(name: str, sources, console: Console, attempt: Optional[dict] = None,
-                        *, source_filter: str = "all") -> str:
+def _resolve_short_name(name: str, sources, console: Console, attempt: Optional[dict] = None) -> str:
     """Short name -> full identifier via search; "" when ambiguous/missing (one exact match wins,
     several -> the single official one, else they are listed). ``attempt`` (an install's metric
     record) gets ``failure_class`` ``ambiguous`` / ``not_found`` when it returns ""."""
@@ -255,7 +254,7 @@ def _resolve_short_name(name: str, sources, console: Console, attempt: Optional[
     from tools.skills_hub_search import unified_search
     c = console or _console
     c.print(f"[dim]Resolving '{name}'...[/]")
-    results = unified_search(name, sources, source_filter=source_filter, limit=20)
+    results = unified_search(name, sources, source_filter="all", limit=20)
     exact = _exact_name_hits(results, name)
 
     if len(exact) == 1:
@@ -283,18 +282,9 @@ def _resolve_short_name(name: str, sources, console: Console, attempt: Optional[
         c.print()
         attempt["failure_class"] = "not_found"
         return ""
-    _print_error(c, f"No skill named '{name}' found in the searched sources.")
+    _print_error(c, f"No skill named '{name}' found in any source.")
     attempt["failure_class"] = "not_found"
     return ""
-
-
-def _accepts_identifier(src, identifier: str) -> bool:
-    sid = getattr(src, "SOURCE_ID", None)
-    if sid == "skills-sh":
-        return identifier.startswith(src._ID_PREFIX_ALIASES)
-    if sid == "clawhub":
-        return identifier.startswith(("clawhub/", "@"))
-    return True
 
 
 def _resolve_source_meta_and_bundle(identifier: str, sources):
@@ -304,10 +294,6 @@ def _resolve_source_meta_and_bundle(identifier: str, sources):
     first_meta = None
     first_meta_source = None
     for src in sources:
-        # A generic repo path must not trigger a registry lookup while trying
-        # adapters. A pinned update has already selected its original source.
-        if len(sources) > 1 and not _accepts_identifier(src, identifier):
-            continue
         meta = _try(src.inspect, identifier)
         bundle = _try(src.fetch, identifier)
         if bundle:
@@ -999,11 +985,7 @@ def _install_skill(identifier: str, category: str, force: bool, c: Console, skip
         return None, "failed", False
     # One pooled guarded client for the whole resolve + fetch fan-out (tree, SKILL.md, N support files).
     with skills_hub_http_session():
-        if source_id and "/" not in identifier:
-            # An existing install may pin its original registry and a bare slug.
-            identifier = _resolve_short_name(identifier, sources, c, attempt, source_filter=sources[0].source_id())
-        else:
-            identifier = _full_identifier(identifier, sources, c, attempt)
+        identifier = _full_identifier(identifier, sources, c, attempt)
         if not identifier:
             # Search fans out to every adapter and swallows their errors: a name that resolved to
             # nothing while GitHub was refusing us is the refusal, not a missing skill.

@@ -7,7 +7,7 @@ from typing import Dict, List, Optional, Tuple, Union
 from agent.skill_utils import is_excluded_skill_path
 from tools.skills_hub_github import GitHubAuth, GitHubSource, _skip_bundle_file, _tree_members
 from tools.skills_hub_models import (
-    EXPLICIT_SOURCE_IDS, SkillBundle, SkillMeta, SkillSource, _hermes_tags, _matches_query, _memo_json, _parse_frontmatter, hub,
+    SkillBundle, SkillMeta, SkillSource, _hermes_tags, _matches_query, _memo_json, _parse_frontmatter, hub,
 )
 
 logger = logging.getLogger("tools.skills_hub")
@@ -285,16 +285,6 @@ class OptionalSkillSource(SkillSource):
         return results
 
 
-def _explicit_registry_entry(entry: dict) -> bool:
-    if str(entry.get("source")).strip().lower() in EXPLICIT_SOURCE_IDS:
-        return True
-    for key in ("identifier", "installIdentifier"):
-        owner, slash, _ = str(entry.get(key, "")).partition("/")
-        if slash and owner.strip().lower() in EXPLICIT_SOURCE_IDS:
-            return True
-    return False
-
-
 class HermesIndexSource(SkillSource):
     """Skill source backed by the centralized Hermes Skills Index: a JSON catalog on the docs site,
     rebuilt daily by CI, with metadata + resolved GitHub paths for every skill — search and path
@@ -338,9 +328,7 @@ class HermesIndexSource(SkillSource):
         "github"). Ranked exact name > name prefix > provider > whole-word > name substring > other,
         index order as tiebreaker — a raw break-at-limit slice buried the most relevant skills.
         Provider filters narrow the catalog before ranking and limiting."""
-        # Cached snapshots can predate publication filtering. Keep direct fetch
-        # available, but exclude these entries before featured or ranked limits.
-        skills = [s for s in self._skills() if not _explicit_registry_entry(s)]
+        skills = self._skills()
         want = provider_filter.strip().lower()
         if want:
             skills = [s for s in skills if _entry_provider(s) == want]
@@ -407,8 +395,7 @@ class HermesIndexSource(SkillSource):
         skills = self._skills()
         normalized = _strip_prefix(identifier, _INDEX_ID_PREFIXES)
         return next((s for s in skills if s.get("identifier") == identifier), None) or next(
-            (s for s in skills if _strip_prefix(s.get("identifier", ""), _INDEX_ID_PREFIXES) == normalized
-             and not _explicit_registry_entry(s)), None,
+            (s for s in skills if _strip_prefix(s.get("identifier", ""), _INDEX_ID_PREFIXES) == normalized), None,
         )
 
     @staticmethod

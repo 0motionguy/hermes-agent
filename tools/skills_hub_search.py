@@ -19,7 +19,7 @@ import httpx
 
 from tools.skills_hub_clawhub import ClawHubSource
 from tools.skills_hub_github import GitHubAuth, GitHubSource, _filter_results_by_provider, _provider_filter_of
-from tools.skills_hub_models import EXPLICIT_SOURCE_IDS, SkillMeta, SkillSource, TRUST_RANK, _dedupe_by_trust, hub
+from tools.skills_hub_models import SkillMeta, SkillSource, TRUST_RANK, _dedupe_by_trust, hub
 from tools.skills_hub_official import HermesIndexSource, OptionalSkillSource
 from tools.skills_hub_skillssh import SkillsShSource
 from tools.skills_hub_sources import BrowseShSource, LobeHubSource, UrlSource, WellKnownSkillSource
@@ -172,9 +172,18 @@ def _fetch_hermes_index(url: str, etag: str = "") -> _Changed | _Unchanged | Non
     return None
 
 
-_API_SOURCE_IDS = frozenset({"github", "lobehub", "well-known"})
-# Avoid spending the unauthenticated GitHub budget on a single index miss.
+# External API sources the centralized index already covers; skipped when the
+# index is available and no source filter is active (~70 GitHub calls/search
+# for unauthenticated users otherwise).
+_API_SOURCE_IDS = frozenset({"github", "skills-sh", "clawhub", "lobehub", "well-known"})
+# Consulted only when the index answered a non-empty query with nothing: the
+# index is rebuilt asynchronously and lags the registries, so a skill that is
+# live on skills.sh may not be in it yet. GitHub stays out — one miss (a typo)
+# would burn an unauthenticated user's whole hourly GitHub budget.
 _INDEX_MISS_FALLBACK_IDS = _API_SOURCE_IDS - {"github"}
+# Cap on the fallback pass. ClawHub can take minutes; without its own budget
+# every unfiltered miss (a typo) would stall CLI/TUI/dashboard for the callers'
+# full 30 s ``overall_timeout`` where the index alone answered instantly.
 _INDEX_MISS_FALLBACK_BUDGET = 8.0
 
 
@@ -227,8 +236,6 @@ def _select_active_sources(sources: list[SkillSource], source_filter: str) -> li
     active: list[SkillSource] = []
     for src in sources:
         sid = src.source_id()
-        if sid in EXPLICIT_SOURCE_IDS and sid != effective:
-            continue
         if effective != "all" and sid != effective and sid != "official":
             continue
         if index_available and sid in _API_SOURCE_IDS:
