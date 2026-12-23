@@ -115,6 +115,7 @@ export const arOverrides = {
     more: 'عرض المزيد',
     pinned: 'التزام تمت مراجعته',
     nodeModulesWarning: 'تتضمن هذه المهارة مجلد node_modules. راجع الكود المرفق قبل تشغيل المهارة.',
+    partialFileList: 'بعض الملفات أو المجلدات غير معروضة.',
     snapshotHint: 'من كتالوج Hermes. لا يتصل التصفح بمستودعات المصدر مطلقًا.',
     installHint: 'راجع المصدر قبل التثبيت. تسري التغييرات على الجلسات الجديدة.',
     results: (count: number) => `النتائج: ${count.toLocaleString('ar')}`,

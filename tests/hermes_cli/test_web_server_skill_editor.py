@@ -82,7 +82,8 @@ class TestSkillContent:
     def test_content_lists_only_the_selected_skills_visible_files(self, client, isolated_profiles):
         root = isolated_profiles["worker_alpha"] / "skills" / "worker-skill"
         for name in ["scripts/nested/run.py", "README.md", "node_modules/@scope/package/index.js",
-                     ".env", ".git/config", "__pycache__/junk.pyc", "venv/ignore.py"]:
+                     ".env", ".git/config", "__pycache__/junk.pyc", "venv/ignore.py",
+                     ".hidden/run.sh", ".venv/script.py", "site-packages/module.py"]:
             path = root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("private contents")
@@ -91,8 +92,11 @@ class TestSkillContent:
             (root / "file-link").symlink_to(root / "README.md")
         response = client.get("/api/skills/content", params={"name": "worker-skill", "profile": "worker_alpha"})
         assert response.json()["files"] == [
-            "README.md", "SKILL.md", "node_modules/@scope/package/index.js", "scripts/nested/run.py",
+            ".env", ".git/config", ".hidden/run.sh", ".venv/script.py", "README.md", "SKILL.md",
+            "__pycache__/junk.pyc", "node_modules/@scope/package/index.js", "scripts/nested/run.py",
+            "site-packages/module.py", "venv/ignore.py",
         ]
+        assert response.json()["files_truncated"] is (sys.platform != "win32")
         assert "private contents" not in response.text
 
     def test_node_modules_remains_visible_without_listed_children(self, tmp_path, monkeypatch):

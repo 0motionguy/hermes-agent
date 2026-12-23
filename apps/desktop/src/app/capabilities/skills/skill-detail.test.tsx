@@ -68,11 +68,20 @@ describe('SkillDetail lock control', () => {
     const { rerender } = render(<SkillFiles files={['SKILL.md']} nodeModulesDirs={['node_modules']} truncated />)
     expect(screen.getByRole('alert').textContent).toContain('Review')
     expect(screen.getByText('node_modules/')).toBeTruthy()
+    expect(screen.getByText('Some files or folders are not shown.')).toBeTruthy()
     rerender(<SkillFiles files={['scripts\\node_modules\\pkg\\index.js']} />)
     expect(screen.getByRole('alert').textContent).toContain('node_modules')
     expect(screen.getByText('index.js')).toBeTruthy()
     rerender(<SkillFiles files={['node_modules.md', 'scripts/no_node_modules/index.js']} />)
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('shows hidden and dependency paths collapsed without hiding regular scripts', () => {
+    render(<SkillFiles files={['.hidden/run.sh', 'venv/run.py', 'site-packages/pkg.py', 'scripts/example.py']} />)
+    for (const name of ['.hidden/', 'venv/', 'site-packages/']) {
+      expect(screen.getByText(name).closest('details')?.open).toBe(false)
+    }
+    expect(screen.getByText('scripts/').closest('details')?.open).toBe(true)
   })
 
   it('locks any provenance (bundled here) with the scoped profile', async () => {

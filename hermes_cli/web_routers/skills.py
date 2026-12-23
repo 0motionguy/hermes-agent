@@ -500,11 +500,9 @@ _MANIFEST_LIMIT = 500
 
 
 def _skill_manifest(root: Path) -> dict:
-    from agent.skill_utils import EXCLUDED_SKILL_DIRS
     from pm.filesystem import is_junction
 
-    # Discovery skips dependency trees; package inspection must show bundled scripts there.
-    excluded = EXCLUDED_SKILL_DIRS - {"node_modules"}
+    # Inspection includes hidden and dependency files that skill discovery ignores.
     files = []
     node_modules = []
     incomplete = False
@@ -516,11 +514,10 @@ def _skill_manifest(root: Path) -> dict:
     def visible(path: Path, *, directory: bool) -> bool:
         try:
             path.name.encode("utf-8")  # POSIX filenames may contain surrogate escapes.
-            if path.name.startswith(".") or path.is_symlink():
-                return False
-            if directory:
-                return path.name not in excluded and not is_junction(path)
-            return not path.name.endswith(".pyc") and path.is_file()
+            if not path.is_symlink() and (not is_junction(path) if directory else path.is_file()):
+                return True
+            skipped(None)
+            return False
         except (OSError, UnicodeEncodeError) as exc:
             skipped(exc)
             return False

@@ -70,6 +70,7 @@ export interface CatalogTranslations {
   more: string
   pinned: string
   nodeModulesWarning: string
+  partialFileList: string
   snapshotHint: string
   installHint: string
   results: (count: number) => string

@@ -831,6 +831,7 @@
     "catalog.noCategoryMatches",
     "catalog.noResults",
     "catalog.nodeModulesWarning",
+    "catalog.partialFileList",
     "catalog.pinned",
     "catalog.platforms",
     "catalog.previousSlide",

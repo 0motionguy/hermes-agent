@@ -4,6 +4,7 @@ import { ExternalLink } from '@/lib/external-link'
 import { AlertTriangle } from '@/lib/icons'
 
 const MAX_FOLDER_DEPTH = 64
+const collapsedFolders = new Set(['venv', 'site-packages', 'node_modules', '__pycache__'])
 
 interface Directory {
   folders: Map<string, Directory>
@@ -16,6 +17,7 @@ function directory(): Directory {
 
 function fileTree(files: string[], nodeModulesDirs: string[]) {
   const root = directory()
+  let omitted = false
   let bundled = nodeModulesDirs.length > 0
 
   for (const path of [...nodeModulesDirs.map(dir => `${dir}/`), ...files].sort()) {
@@ -28,6 +30,7 @@ function fileTree(files: string[], nodeModulesDirs: string[]) {
     }
 
     if (parts.length >= MAX_FOLDER_DEPTH || parts.some(part => !part || part === '.' || part === '..')) {
+      omitted = true
       continue
     }
 
@@ -45,7 +48,7 @@ function fileTree(files: string[], nodeModulesDirs: string[]) {
     }
   }
 
-  return { root, bundled }
+  return { root, bundled, omitted }
 }
 
 function FileList({ node, base }: { node: Directory; base?: string }) {
@@ -60,7 +63,7 @@ function FileList({ node, base }: { node: Directory; base?: string }) {
       {[...node.folders].map(([name, child]) => (
         <li key={`${name}/`}>
           {child.files.length || child.folders.size ? (
-            <details open>
+            <details open={!name.startsWith('.') && !collapsedFolders.has(name.toLowerCase())}>
               <summary className="cursor-pointer py-0.5">{name}/</summary>
               <div className="pl-4">
                 <FileList base={base && `${base}/${encodeURIComponent(name)}`} node={child} />
@@ -89,7 +92,7 @@ export function SkillFiles({ files = [], nodeModulesDirs = [], sourceUrl, trunca
     return null
   }
 
-  const { root, bundled } = fileTree(files, nodeModulesDirs)
+  const { root, bundled, omitted } = fileTree(files, nodeModulesDirs)
 
   // A branch can move between preview and click. Only link files at an immutable revision.
   const base = sourceUrl?.match(/^https:\/\/github\.com\/[^/]+\/[^/]+\/tree\/[a-f\d]{40}\//i)
@@ -108,7 +111,7 @@ export function SkillFiles({ files = [], nodeModulesDirs = [], sourceUrl, trunca
       <div className="max-h-64 overflow-auto font-mono wrap-anywhere text-(--ui-text-secondary)">
         <FileList base={base} node={root} />
       </div>
-      {truncated && <p>{t.preview.truncated}</p>}
+      {(truncated || omitted) && <p>{t.catalog.partialFileList}</p>}
     </section>
   )
 }
