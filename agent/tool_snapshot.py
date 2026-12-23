@@ -8,6 +8,8 @@ import threading
 from collections import OrderedDict
 from typing import Optional
 
+from agent.memory_manager_tools import memory_provider_tools_enabled, normalize_tool_schema
+from tools.registry import registry
 from tools.user_device.schema import apply_device_parameter
 
 logger = logging.getLogger("tools.mcp.client")
@@ -86,7 +88,8 @@ def _frozen_tool_names(registered: set) -> frozenset:
 
 def _publish_tool_snapshot(
     agent, new_defs: list, new_names: set, *, snapshot_generation: int, built_generation: int, selection: tuple,
-    staged_engine_names: set, content_aware: bool, prefix_registered: Optional[set]) -> Optional[set]:
+    staged_engine_names: set, staged_memory_names: Optional[set] = None, content_aware: bool,
+    prefix_registered: Optional[set]) -> Optional[set]:
     """Single atomic read-diff-publish under ``_agent_tools_lock`` so ``added`` matches what
     was published and a stale (older-generation) rebuild can't overwrite a newer one. Returns
     the added names, or None when nothing was published (unchanged, or a newer snapshot won)."""
@@ -118,11 +121,25 @@ def _publish_tool_snapshot(
             return None
         agent.tools = new_defs
         agent.valid_tool_names = new_names
-        # Publish context-engine routing names atomically with the snapshot.
+        # Publish context-engine and memory-provider routing names atomically with the snapshot.
+        # Under preserve_prefix, already-sent slots keep their prior schema bytes and owner.
         engine_names = getattr(agent, "_context_engine_tool_names", None)
         if isinstance(engine_names, set):
+            effective_engine = (
+                ((engine_names & current & new_names) | (staged_engine_names & (new_names - current)))
+                if prefix_registered is not None else (staged_engine_names & new_names)
+            )
             engine_names.clear()
-            engine_names.update(staged_engine_names)
+            engine_names.update(effective_engine)
+        if staged_memory_names is not None:
+            memory_names = getattr(agent, "_memory_provider_tool_names", None)
+            if isinstance(memory_names, set):
+                effective_memory = (
+                    ((memory_names & current & new_names) | (staged_memory_names & (new_names - current)))
+                    if prefix_registered is not None else (staged_memory_names & new_names)
+                )
+                memory_names.clear()
+                memory_names.update(effective_memory)
         return new_names - current
 
 
@@ -163,7 +180,7 @@ def refresh_agent_mcp_tools(
         get_tool_definitions(enabled_toolsets=enabled, disabled_toolsets=disabled, quiet_mode=quiet_mode) or []))
     new_names = {_def_name(t) for t in new_defs}
     # Post-build families re-appended on LOCALS only; live attributes untouched until publish.
-    staged_engine_names = _reinject_post_build_tools(agent, new_defs, new_names)
+    staged_engine_names, staged_memory_names = _reinject_post_build_tools(agent, new_defs, new_names)
     _reinject_authorized_dynamic_tools(agent, new_defs, new_names)
     # Registry membership is read OUTSIDE ``_agent_tools_lock``: taking ``registry._lock``
     # under the tools lock would be the first nesting of the two.
@@ -182,7 +199,7 @@ def refresh_agent_mcp_tools(
     added = _publish_tool_snapshot(
         agent, new_defs, new_names, snapshot_generation=snapshot_generation, built_generation=built_generation,
         selection=tool_selection_key(enabled, disabled), staged_engine_names=staged_engine_names,
-        content_aware=content_aware, prefix_registered=prefix_registered)
+        staged_memory_names=staged_memory_names, content_aware=content_aware, prefix_registered=prefix_registered)
     backend_before = getattr(agent, "_delegation_backend", None)
     published_gen = getattr(agent, "_tool_snapshot_generation", -1)
     stale = isinstance(published_gen, int) and snapshot_generation < published_gen  # a newer snapshot won
@@ -396,6 +413,10 @@ def restore_agent_tool_prefix(agent, saved) -> bool:
         with _agent_tools_lock:
             agent.tools = merged
             agent.valid_tool_names = merged_names
+            for _attr in ("_context_engine_tool_names", "_memory_provider_tool_names"):
+                _claimed = getattr(agent, _attr, None)
+                if isinstance(_claimed, set):
+                    _claimed &= merged_names
     if isinstance(saved, dict) and saved.get("delegation_backend"):
         from agent.delegation_backends import adopt_built_backend
         adopt_built_backend(agent, pinned, saved["delegation_backend"])
@@ -451,11 +472,11 @@ def _reinject_authorized_dynamic_tools(agent, tools_list: list, name_set: set) -
         name_set.add(MESSAGE_AGENT_TOOL_NAME)
 
 
-def _reinject_post_build_tools(agent, tools_list: list, name_set: set) -> set:
+def _reinject_post_build_tools(agent, tools_list: list, name_set: set) -> tuple[set, set]:
     """Append memory-provider and context-engine tools onto the caller's staged ``tools_list``
     / ``name_set`` (never the live agent attributes), mirroring ``agent_init``'s post-build
-    injection. Idempotent and fail-soft. Returns the context-engine routing names THIS rebuild
-    appended: a name already owned by a registry/plugin tool is not claimed, matching agent_init."""
+    injection. Idempotent and fail-soft. Returns ``(staged_engine_names, staged_memory_names)``
+    that THIS rebuild appended: names owned by a registry/plugin tool are never claimed."""
     def _add(schema) -> bool:
         name = schema.get("name", "") if isinstance(schema, dict) else ""
         if not name or name in name_set:
@@ -469,14 +490,16 @@ def _reinject_post_build_tools(agent, tools_list: list, name_set: set) -> set:
         return getter if callable(getter) else None
 
     enabled = getattr(agent, "enabled_toolsets", None)
+    staged_memory_names: set = set()
     try:
         get_mem_schemas = _schema_getter("_memory_manager", "get_all_tool_schemas")
         if get_mem_schemas is not None:
-            from agent.memory_manager_tools import memory_provider_tools_enabled  # same gate inject_memory_provider_tools uses
             if memory_provider_tools_enabled(
                     enabled, getattr(agent, "disabled_toolsets", None), memory_tool_present="memory" in name_set):
-                for schema in get_mem_schemas():
-                    _add(schema)
+                for raw_schema in get_mem_schemas():
+                    schema = normalize_tool_schema(raw_schema)
+                    if schema is not None and registry.get_entry(schema["name"]) is None and _add(schema):
+                        staged_memory_names.add(schema["name"])
     except Exception:
         logger.debug("Memory-provider tool re-injection skipped", exc_info=True)
 
@@ -492,4 +515,4 @@ def _reinject_post_build_tools(agent, tools_list: list, name_set: set) -> set:
             staged_engine_names.update(s["name"] for s in get_schemas() if _add(s))
     except Exception:
         logger.debug("Context-engine tool re-injection skipped", exc_info=True)
-    return staged_engine_names
+    return staged_engine_names, staged_memory_names

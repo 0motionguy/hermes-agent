@@ -6,6 +6,8 @@ from __future__ import annotations
 import logging
 from typing import Any, Optional
 
+from tools.registry import registry
+
 logger = logging.getLogger(__name__)
 
 
@@ -62,6 +64,8 @@ def memory_provider_tools_exposed(agent: Any) -> bool:
 
 def inject_memory_provider_tools(agent: Any) -> int:
     """Append external memory-provider tool schemas to an agent tool surface; return count added."""
+    claimed: set[str] = set()
+    agent._memory_provider_tool_names = claimed
     memory_manager = getattr(agent, "_memory_manager", None)
     tools = getattr(agent, "tools", None)
     if not memory_manager or tools is None:
@@ -98,9 +102,15 @@ def inject_memory_provider_tools(agent: Any) -> int:
                 "Memory provider returned a tool schema with no resolvable "
                 "name; skipping to avoid poisoning the request (%r)", raw_schema,
             )
-        elif schema["name"] not in existing_tool_names:
+        elif schema["name"] in existing_tool_names or registry.get_entry(schema["name"]) is not None:
+            logger.debug(
+                "Memory provider tool %r collides with an existing or registered tool; skipping",
+                schema["name"],
+            )
+        else:
             tools.append({"type": "function", "function": schema})
             agent.valid_tool_names.add(schema["name"])
             existing_tool_names.add(schema["name"])
+            claimed.add(schema["name"])
             added += 1
     return added
