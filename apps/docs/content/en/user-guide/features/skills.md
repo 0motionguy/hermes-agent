@@ -722,10 +722,12 @@ Unfiltered searches (CLI, TUI, and the dashboard) are answered from a cached cen
 
 ### Common commands
 
+The published index excludes skills.sh and ClawHub. When the index returns matches, default search skips both registries and a short-name install can miss a skill. An index miss can still trigger live lookups. To search either registry directly, pass `--source skills-sh` or `--source clawhub`. For installation, use the full identifier returned by that search instead of the short name.
+
 ```bash
 hermes skills browse                              # Browse all hub skills (official first)
 hermes skills browse --source official            # Browse only official optional skills
-hermes skills search kubernetes                   # Search all sources
+hermes skills search kubernetes                   # Search default sources
 hermes skills search react --source skills-sh     # Search the skills.sh directory
 hermes skills search https://mintlify.com/docs --source well-known
 hermes skills inspect openai/skills/k8s           # Preview before installing
