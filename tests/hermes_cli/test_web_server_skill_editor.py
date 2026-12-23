@@ -113,6 +113,26 @@ class TestSkillContent:
         assert manifest["files_truncated"]
         assert manifest["node_modules_dirs"] == ["node_modules"]
 
+    def test_manifest_searches_past_file_limit_but_respects_directory_limit(self, tmp_path, monkeypatch):
+        from hermes_cli.web_routers import skills
+
+        monkeypatch.setattr(skills, "_MANIFEST_LIMIT", 3)
+        tmp_path = tmp_path / "package"
+        assets = tmp_path / "assets"
+        (assets / "node_modules" / "pkg").mkdir(parents=True)
+        (tmp_path / "scripts" / "node_modules").mkdir(parents=True)
+        for i in range(4):
+            (assets / str(i)).touch()
+        manifest = skills._skill_manifest(tmp_path)
+        assert manifest["files"] == ["assets/0", "assets/1", "assets/2"]
+        assert manifest["files_truncated"]
+        assert manifest["node_modules_dirs"] == ["assets/node_modules", "scripts/node_modules"]
+
+        (assets / "extra").mkdir()
+        manifest = skills._skill_manifest(tmp_path)
+        assert manifest["files_truncated"]
+        assert manifest["node_modules_dirs"] == ["assets/node_modules"]
+
     def test_manifest_skips_junctions_and_unreadable_or_unencodable_entries(self, tmp_path, monkeypatch):
         from pathlib import Path
         from hermes_cli.web_routers import skills

@@ -532,16 +532,17 @@ def _skill_manifest(root: Path) -> dict:
         for folder in dirs:
             if folder.casefold() == "node_modules":
                 node_modules.append((base / folder).relative_to(root).as_posix())
-        for name in sorted(names):
+        for name in sorted(names) if len(files) < _MANIFEST_LIMIT else ():
+            if len(files) >= _MANIFEST_LIMIT:
+                break
             if not visible(base / name, directory=False):
                 continue
-            if len(files) >= _MANIFEST_LIMIT:
-                incomplete = True
-                break
             files.append((base / name).relative_to(root).as_posix())
-        if len(files) >= _MANIFEST_LIMIT and (dirs or incomplete):
+        if len(files) >= _MANIFEST_LIMIT:
+            # Keep looking for dependency folders without spending the remaining
+            # directory budget on packages we have already flagged.
             incomplete = True
-            break
+            dirs[:] = [folder for folder in dirs if folder.casefold() != "node_modules"]
     result = {"files": sorted(files), "files_truncated": incomplete}
     if node_modules:
         result["node_modules_dirs"] = node_modules

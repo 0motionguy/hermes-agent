@@ -68,7 +68,7 @@ describe('SkillDetail lock control', () => {
     const { rerender } = render(<SkillFiles files={['SKILL.md']} nodeModulesDirs={['node_modules']} truncated />)
     expect(screen.getByRole('alert').textContent).toContain('Review')
     expect(screen.getByText('node_modules/')).toBeTruthy()
-    expect(screen.getByText('Some files or folders are not shown.')).toBeTruthy()
+    expect(screen.getByText('Some files or folders are not shown. This list may omit node_modules folders.')).toBeTruthy()
     rerender(<SkillFiles files={['scripts\\node_modules\\pkg\\index.js']} />)
     expect(screen.getByRole('alert').textContent).toContain('node_modules')
     expect(screen.getByText('index.js')).toBeTruthy()
