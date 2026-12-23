@@ -475,12 +475,14 @@ _MANIFEST_LIMIT = 500
 def _skill_manifest(root: Path) -> dict:
     from agent.skill_utils import EXCLUDED_SKILL_DIRS
 
+    # Discovery skips dependency trees; package inspection must show bundled scripts there.
+    excluded = EXCLUDED_SKILL_DIRS - {"node_modules"}
     files = []
     for count, (directory, dirs, names) in enumerate(os.walk(root)):
         if count >= _MANIFEST_LIMIT:
             return {"files": sorted(files), "files_truncated": True}
         base = Path(directory)
-        dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in EXCLUDED_SKILL_DIRS
+        dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in excluded
                          and not (base / d).is_symlink())
         for name in sorted(names):
             path = base / name

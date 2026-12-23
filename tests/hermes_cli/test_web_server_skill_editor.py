@@ -81,7 +81,8 @@ class TestSkillContent:
 
     def test_content_lists_only_the_selected_skills_visible_files(self, client, isolated_profiles):
         root = isolated_profiles["worker_alpha"] / "skills" / "worker-skill"
-        for name in ["scripts/nested/run.py", "README.md", ".env", ".git/config", "__pycache__/junk.pyc"]:
+        for name in ["scripts/nested/run.py", "README.md", "node_modules/@scope/package/index.js",
+                     ".env", ".git/config", "__pycache__/junk.pyc", "venv/ignore.py"]:
             path = root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("private contents")
@@ -89,7 +90,9 @@ class TestSkillContent:
             (root / "link").symlink_to(isolated_profiles["default"], target_is_directory=True)
             (root / "file-link").symlink_to(root / "README.md")
         response = client.get("/api/skills/content", params={"name": "worker-skill", "profile": "worker_alpha"})
-        assert response.json()["files"] == ["README.md", "SKILL.md", "scripts/nested/run.py"]
+        assert response.json()["files"] == [
+            "README.md", "SKILL.md", "node_modules/@scope/package/index.js", "scripts/nested/run.py",
+        ]
         assert "private contents" not in response.text
 
     def test_get_and_update_by_frontmatter_display_name(
