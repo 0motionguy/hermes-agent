@@ -107,7 +107,7 @@ describe('public catalog data', () => {
       {
         name: 'weather',
         identifier: 'official/weather',
-        source: 'official',
+        source: 'optional',
         tier: 'official',
         repo: 'https://github.com/example/weather',
         sourceUrl: 'https://github.com/example/weather/blob/main/SKILL.md'
@@ -119,7 +119,7 @@ describe('public catalog data', () => {
 
     expect(await fetchCatalog(kind)).toEqual(parseCatalog(kind, rows))
     expect(fetch).toHaveBeenCalledExactlyOnceWith(
-      `https://nousresearch.github.io/hermes-agent/docs/api/${kind}.json`,
+      `https://nousresearch.github.io/hermes-agent/docs/api/${kind === 'skills' ? 'skills-market' : kind}.json`,
       expect.objectContaining({ credentials: 'omit', signal: expect.any(AbortSignal) })
     )
   })
@@ -137,6 +137,22 @@ describe('public catalog data', () => {
     expect(github.version).toBe('1.4.0')
     expect(offhost.imageUrl).toBeNull()
     expect(http.imageUrl).toBeNull()
+  })
+
+  it('links to exact first-party folders, never a display name or an unsafe path', () => {
+    const rows = parseCatalog('skills', [
+      { source: 'built-in', name: 'Display', installIdentifier: 'NousResearch/hermes-agent/skills/apple/notes' },
+      { source: 'optional', name: 'Art', identifier: 'official/creative/nested/art' },
+      { source: 'optional', name: 'Unsafe', identifier: 'official/../secret' },
+      { source: 'local', name: 'notes' }
+    ])
+
+    expect(rows.map(row => row.sourceUrl)).toEqual([
+      'https://github.com/NousResearch/hermes-agent/tree/main/skills/apple/notes',
+      'https://github.com/NousResearch/hermes-agent/tree/main/optional-skills/creative/nested/art',
+      null,
+      null
+    ])
   })
 
   it('rejects a non-catalog response instead of treating an error payload as an empty catalog', () => {

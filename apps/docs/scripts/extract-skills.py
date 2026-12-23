@@ -21,6 +21,7 @@ the unified index existed).
 import argparse
 import json
 import os
+import re
 import sys
 from collections import Counter
 from datetime import UTC, datetime
@@ -256,14 +257,31 @@ def _source_url(source: str, identifier: str, extra: dict) -> str:
     return ""
 
 
-def extract_local_skills():
-    skills = []
+def _curation():
     try:
         with open(os.path.join(REPO_ROOT, "apps/shared/src/catalog-curation.json"), encoding="utf-8") as curation_file:
-            curation = json.load(curation_file)
+            return json.load(curation_file)
     except FileNotFoundError:
         # Curation is optional; a skills-only checkout still produces a catalog.
-        curation = {}
+        return {}
+
+
+def _upstream_url(upstream):
+    """OptionalSkillSource installs the upstream files, not the local catalog stub."""
+    if not isinstance(upstream, dict):
+        return ""
+    repo, path = upstream.get("repo"), upstream.get("path")
+    if not isinstance(repo, str) or repo.count("/") != 1 or not isinstance(path, str):
+        return ""
+    target = f"{repo}/{path}"
+    if any(p in {".", ".."} or not re.fullmatch(r"[\w.-]+", p) for p in target.split("/")):
+        return ""
+    return _source_url("github", target, {})
+
+
+def extract_local_skills():
+    skills = []
+    curation = _curation()
     artwork = curation.get("artwork", {}).get("skills", {})
     featured = curation.get("featured", {}).get("skills", [])
 
@@ -302,11 +320,14 @@ def extract_local_skills():
             category = rel.split(os.sep)[0]
 
             tags = []
+            upstream_url = ""
             metadata = fm.get("metadata")
             if isinstance(metadata, dict):
                 hermes_meta = metadata.get("hermes", {})
                 if isinstance(hermes_meta, dict):
                     tags = hermes_meta.get("tags", [])
+                    if source_label == "optional":
+                        upstream_url = _upstream_url(hermes_meta.get("upstream"))
             if not tags:
                 tags = fm.get("tags", [])
             if isinstance(tags, str):
@@ -347,6 +368,7 @@ def extract_local_skills():
                 "envVars": env_vars,
                 "commands": commands,
                 "docsPath": _docs_page_path(rel, source_label),
+                **({"sourceUrl": upstream_url} if upstream_url else {}),
                 **({"image": CATALOG_ART_URL + artwork[rel_id]} if rel_id in artwork else {}),
                 # 1-based curated hero rank; the site and the app rotate through these.
                 **({"featured": featured.index(rel_id) + 1} if rel_id in featured else {}),
@@ -681,6 +703,13 @@ def main(output_dir: Path = DEFAULT_OUTPUT_DIR):
         # Minified — file is served over the wire, not read by humans.
         # At 50k+ skills the indented version was ~30% larger.
         json.dump(all_skills, f, separators=(",", ":"), ensure_ascii=False)
+
+    # Desktop follows the web Marketplace subset without downloading the entire registry.
+    sources = set(_curation().get("marketSkillSources", []))
+    if sources:
+        market = [skill for skill in all_skills if skill["source"] in sources]
+        with open(output_dir / "skills-market.json", "w", encoding="utf-8") as f:
+            json.dump(market, f, separators=(",", ":"), ensure_ascii=False)
 
     # Sidecar meta file so the page can render a "Last refreshed" badge
     # without changing the shape of skills.json.

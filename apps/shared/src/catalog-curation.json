@@ -1,4 +1,5 @@
 {
+  "marketSkillSources": ["built-in", "optional", "Anthropic", "OpenAI", "NVIDIA", "HuggingFace"],
   "artwork": {
     "skills": {
       "autonomous-ai-agents/computer-use": "official-art-feature.jpg",

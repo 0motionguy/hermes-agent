@@ -142,7 +142,9 @@ in `.cache/catalog-inputs` and run these commands from `apps/docs`:
 uv run --no-project --with ruamel.yaml node scripts/prepare-catalogs.mjs --input-dir .cache/catalog-inputs
 ```
 
-It writes `.cache/catalogs` only when all nine feeds pass `scripts/validate-feeds.mjs`.
+It writes `.cache/catalogs` only when all feeds pass `scripts/validate-feeds.mjs`.
+`skills-market.json` contains the rows of `skills.json` selected by `marketSkillSources`
+in `apps/shared/src/catalog-curation.json` for Desktop. The full registry stays available to other clients.
 
 `public/api` also contains machine-consumed catalogs. The repository retains
 `website/static/api/model-catalog.json` for released clients whose fallback URL

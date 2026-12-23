@@ -35,6 +35,30 @@ def mod():
     return module
 
 
+def test_market_links_upstream_optional_skills_to_their_real_files(mod, tmp_path, monkeypatch):
+    skill = tmp_path / "optional-skills/creative/movie"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text(
+        "---\nname: movie\nmetadata:\n  hermes:\n    upstream:\n      repo: org/tools\n      path: skills/movie\n---\n")
+    monkeypatch.setattr(mod, "REPO_ROOT", str(tmp_path))
+    [entry] = mod.extract_local_skills()
+    assert entry["installIdentifier"] == "official/creative/movie"
+    assert entry["sourceUrl"] == "https://github.com/org/tools/tree/main/skills/movie"
+
+
+def test_market_is_a_projection_not_a_replacement(mod, tmp_path, monkeypatch):
+    sources = ["built-in", "optional", "Anthropic", "OpenAI", "NVIDIA", "HuggingFace"]
+    rows = [{"source": source, "name": "same", "category": "creative", "categoryLabel": "Creative", "identifier": source}
+            for source in [*sources, "ClawHub", "skills.sh"]]
+    monkeypatch.setattr(mod, "extract_local_skills", lambda: rows[:2])
+    monkeypatch.setattr(mod, "extract_unified_index_skills", lambda _: (rows[2:], {}))
+    mod.main(tmp_path)
+    full = json.loads((tmp_path / "skills.json").read_text())
+    assert len(full) == len(rows)
+    market = json.loads((tmp_path / "skills-market.json").read_text())
+    assert market == [row for row in full if row["source"] in sources]
+
+
 @pytest.mark.parametrize("directory,source,prefix", [
     ("skills", "built-in", "NousResearch/hermes-agent/skills"),
     ("optional-skills", "optional", "official"),

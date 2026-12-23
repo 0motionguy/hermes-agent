@@ -21,6 +21,7 @@ const validFeeds = () => ({
     { name: 'local', category: 'productivity', source: 'built-in' },
     { name: 'remote', category: 'devops', source: 'github' },
   ],
+  'skills-market.json': [{ name: 'local', category: 'productivity', source: 'built-in' }],
   'skills-meta.json': {
     totalSkills: 2, localSkills: 1, externalSkills: 1, bySource: { 'built-in': 1, github: 1 },
     indexSkillCount: 1500, indexGeneratedAt: fetchedAt,
@@ -39,6 +40,7 @@ const validFeeds = () => ({
 
 const stale = new Date(Date.now() - 27 * 3600000).toISOString();
 const corruptions = {
+  'an unrelated market row': (f) => { f['skills-market.json'] = f['skills.json']; },
   'a missing feed': (f) => { delete f['plugins.json']; },
   'an unexpected file': (f) => { f['notes.json'] = {}; },
   'invalid JSON': () => ({ 'skills.json': '[{' }),

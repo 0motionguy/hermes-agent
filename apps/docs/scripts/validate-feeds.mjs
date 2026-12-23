@@ -4,12 +4,16 @@ import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 
+import curation from '../../shared/src/catalog-curation.json' with { type: 'json' };
+
 const text = z.string().min(1);
 const counts = z.record(text, z.int().nonnegative());
 const timestamp = z.iso.datetime({ offset: true });
 const tiers = ['official', 'verified', 'community'];
+const skillRows = z.array(z.object({ name: text, category: text, source: text, installIdentifier: z.string().optional() }));
 const feeds = {
-  'skills.json': z.array(z.object({ name: text, category: text, source: text })),
+  'skills.json': skillRows,
+  'skills-market.json': skillRows.min(1),
   'skills-meta.json': z.object({
     totalSkills: z.int(), localSkills: z.int(), externalSkills: z.int(), bySource: counts,
     indexSkillCount: z.int().optional(), indexGeneratedAt: z.string().optional(),
@@ -56,6 +60,10 @@ function tally(rows, key, initial = []) {
 
 function checkSkills(dir) {
   const skills = readFeed(dir, 'skills.json');
+  const market = skills.filter(row => curation.marketSkillSources.includes(row.source));
+  if (!isDeepStrictEqual(readFeed(dir, 'skills-market.json'), market)) {
+    throw new Error('api/skills-market.json disagrees with the Marketplace selection in skills.json');
+  }
   const meta = readFeed(dir, 'skills-meta.json');
   if (meta.totalSkills !== skills.length || meta.localSkills + meta.externalSkills !== skills.length) {
     throw new Error('api/skills-meta.json totalSkills or local/external counts disagree with skills.json');

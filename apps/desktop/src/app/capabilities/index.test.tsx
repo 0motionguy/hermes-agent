@@ -656,7 +656,7 @@ describe('CapabilitiesView toolset management', { timeout: 60_000 }, () => {
 
     const fetch = vi.fn().mockResolvedValue({
       ok: true,
-      json: async () => [{ name: 'example', source: 'official', identifier: 'official/example' }]
+      json: async () => [{ name: 'example', source: 'optional', identifier: 'official/example' }]
     })
 
     vi.stubGlobal('fetch', fetch)

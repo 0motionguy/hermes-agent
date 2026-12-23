@@ -12,6 +12,7 @@
 /public/llms.txt
 /public/llms-full.txt
 /public/api/skills.json
+/public/api/skills-market.json
 /public/api/skills-meta.json
 /public/api/skills-index.json
 /public/api/plugins.json

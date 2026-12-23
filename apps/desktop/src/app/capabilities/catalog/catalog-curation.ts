@@ -3,6 +3,7 @@ import { isOfficialSkillSource } from '@hermes/shared'
 import curation from '../../../../../shared/src/catalog-curation.json'
 
 const { artwork, featured } = curation
+export const marketSkillSources = new Set(curation.marketSkillSources)
 
 const images = import.meta.glob<string>('../../../../../../apps/docs/public/img/catalog/*.jpg', {
   eager: true,

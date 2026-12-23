@@ -51,6 +51,21 @@ function serveStream() {
   }
 }
 
+it.each([200, 404])('limits the public skills feed to Marketplace sources (status %i)', async status => {
+  const sources = ['built-in', 'optional', 'Anthropic', 'OpenAI', 'NVIDIA', 'HuggingFace']
+  const rows = [...sources, 'ClawHub', 'skills.sh', 'GitHub'].map(source => ({ source, name: source }))
+  const request = vi.fn().mockResolvedValue(Response.json(rows))
+
+  if (status === 404) {
+    request.mockResolvedValueOnce(new Response(null, { status }))
+  }
+
+  vi.stubGlobal('fetch', request)
+  expect((await fetchCatalog('skills')).map(row => row.source)).toEqual(sources)
+  expect(request.mock.calls[0][0]).toMatch(/\/skills-market.json$/)
+  expect(request).toHaveBeenCalledTimes(status === 404 ? 2 : 1)
+})
+
 describe('catalog download liveness', () => {
   it.each(['skills', 'plugins'] as const)(
     'finishes a progressing %s download beyond the old total deadline',
@@ -66,7 +81,7 @@ describe('catalog download liveness', () => {
       stream.send('[{"name":"slow-')
       await vi.advanceTimersByTimeAsync(40_000)
       expect(stream.signal().aborted).toBe(false)
-      stream.send('catalog","source":"official"}]')
+      stream.send('catalog","source":"optional"}]')
       stream.close()
       expect(await result).toMatchObject({ value: [{ name: 'slow-catalog' }] })
       expect(vi.getTimerCount()).toBe(0)

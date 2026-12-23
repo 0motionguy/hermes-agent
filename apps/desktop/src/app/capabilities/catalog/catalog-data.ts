@@ -5,7 +5,7 @@ import { CATALOG_ORIGIN } from '@/lib/plugin-catalog'
 import { queryClient } from '@/lib/query-client'
 import type { CatalogManagedInstallation, CatalogProvider } from '@/types/skill-catalog'
 
-import { curatedFeaturedRank, curationOwnsArtwork, officialCatalogArtwork } from './catalog-curation'
+import { curatedFeaturedRank, curationOwnsArtwork, marketSkillSources, officialCatalogArtwork } from './catalog-curation'
 
 export type CatalogKind = 'skills' | 'plugins'
 
@@ -119,6 +119,25 @@ function searchNames(name: string, identifier: string) {
   return byIdentifier === byName ? [byName] : [byName, byIdentifier]
 }
 
+// First-party rows carry an install path, not necessarily a repository URL.
+function skillSourceUrl(source: string, identifier: string) {
+  const prefix = source === 'built-in' ? 'NousResearch/hermes-agent/skills/' : 'official/'
+
+  if ((source !== 'built-in' && source !== 'optional') || !identifier.startsWith(prefix)) {
+    return null
+  }
+
+  const parts = identifier.slice(prefix.length).split('/')
+
+  if (parts.length < 2 || parts.some(part => !part || part === '.' || part === '..' || part.includes('\\'))) {
+    return null
+  }
+
+  const folder = source === 'built-in' ? 'skills' : 'optional-skills'
+
+  return `https://github.com/NousResearch/hermes-agent/tree/main/${folder}/${parts.map(encodeURIComponent).join('/')}`
+}
+
 /** Where an entry points: install id, source/docs links, artwork. */
 function catalogLinks(kind: CatalogKind, row: any, rawName: string, source: string) {
   return {
@@ -131,7 +150,9 @@ function catalogLinks(kind: CatalogKind, row: any, rawName: string, source: stri
             installIdentifier: text(row.installIdentifier)
           })
         : null,
-    sourceUrl: webUrl(row.repo || row.sourceUrl),
+    sourceUrl: kind === 'skills'
+      ? webUrl(row.sourceUrl) ?? skillSourceUrl(source, text(row.installIdentifier) || text(row.identifier)) ?? webUrl(row.repo)
+      : webUrl(row.repo || row.sourceUrl),
     docsUrl:
       webUrl(row.docsUrl) || (text(row.docsPath) ? `${CATALOG_ORIGIN}/docs/user-guide/skills/${text(row.docsPath)}` : null),
     imageUrl: curationOwnsArtwork(kind, row) ? officialCatalogArtwork(kind, row) : catalogImageUrl(row.image),
@@ -247,6 +268,14 @@ export function parseCatalog(kind: CatalogKind, data: unknown): CatalogEntry[] {
   return [...entries.values()]
 }
 
+// Apply the same selection to old snapshots before constructing search indexes.
+// Local installs and configured providers pass through parseCatalog separately.
+function parsePublicCatalog(kind: CatalogKind, rows: unknown) {
+  const selected = kind === 'skills' && Array.isArray(rows) ? rows.filter(row => marketSkillSources.has(row?.source)) : rows
+
+  return parseCatalog(kind, selected)
+}
+
 export async function fetchCatalog(kind: CatalogKind): Promise<CatalogEntry[]> {
   // Bound inactivity, not total transfer time: a large skills snapshot can
   // take minutes on a healthy slow connection. Headers and each body chunk
@@ -263,17 +292,22 @@ export async function fetchCatalog(kind: CatalogKind): Promise<CatalogEntry[]> {
 
   try {
     // Same published snapshots as the docs galleries; no per-entry fan-out.
-    const response = await fetch(`${CATALOG_BASE}/${kind}.json`, {
+    const request = (feed: string) => fetch(`${CATALOG_BASE}/${feed}.json`, {
       credentials: 'omit',
       signal: controller.signal
     })
+    let response = await request(kind === 'skills' ? 'skills-market' : kind)
+
+    if (kind === 'skills' && response.status === 404) {
+      response = await request(kind)
+    }
 
     if (!response.ok) {
       throw new Error(`Catalog HTTP ${response.status}`)
     }
 
     if (!response.body) {
-      return parseCatalog(kind, await response.json())
+      return parsePublicCatalog(kind, await response.json())
     }
 
     const reader = response.body.getReader()
@@ -302,7 +336,7 @@ export async function fetchCatalog(kind: CatalogKind): Promise<CatalogEntry[]> {
     clearTimeout(timer)
     chunks.push(decoder.decode())
 
-    return parseCatalog(kind, JSON.parse(chunks.join('')))
+    return parsePublicCatalog(kind, JSON.parse(chunks.join('')))
   } catch (error) {
     // Chromium can turn our abort into "The user aborted a request." The
     // controller, not that browser-dependent exception name, owns the cause.
@@ -321,8 +355,7 @@ const catalogQuery = (kind: CatalogKind) =>
     queryKey: ['public-catalog', kind],
     queryFn: () => fetchCatalog(kind),
     staleTime: 30 * 60_000,
-    // The skills snapshot parses to ~100k rows; release it once the page has
-    // been left long enough that a revisit is a fresh browse anyway.
+    // Release an unused snapshot once a revisit would be a fresh browse.
     gcTime: 30 * 60_000,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
