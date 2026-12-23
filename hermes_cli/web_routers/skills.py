@@ -8,6 +8,8 @@ seam so ``monkeypatch.setattr(<owning module>, ...)`` keeps working.
 """
 
 import asyncio
+import os
+from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException
@@ -465,9 +467,34 @@ async def toggle_skill(body: SkillToggle, profile: Optional[str] = None):
     return await asyncio.to_thread(_run)
 
 
+# A skill can be an external checkout. Bound the walk under the profile lock and
+# return only names, never arbitrary file contents or symlink targets.
+_MANIFEST_LIMIT = 500
+
+
+def _skill_manifest(root: Path) -> dict:
+    from agent.skill_utils import EXCLUDED_SKILL_DIRS
+
+    files = []
+    for count, (directory, dirs, names) in enumerate(os.walk(root)):
+        if count >= _MANIFEST_LIMIT:
+            return {"files": sorted(files), "files_truncated": True}
+        base = Path(directory)
+        dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in EXCLUDED_SKILL_DIRS
+                         and not (base / d).is_symlink())
+        for name in sorted(names):
+            path = base / name
+            if name.startswith(".") or name.endswith(".pyc") or path.is_symlink() or not path.is_file():
+                continue
+            if len(files) >= _MANIFEST_LIMIT:
+                return {"files": sorted(files), "files_truncated": True}
+            files.append(path.relative_to(root).as_posix())
+    return {"files": sorted(files)}
+
+
 @router.get("/api/skills/content")
 async def get_skill_content(name: str, profile: Optional[str] = None):
-    """Raw SKILL.md text for the dashboard editor."""
+    """Raw SKILL.md text and relative package paths for the editor and Market."""
     from tools.skill_manager_tool import _find_skill
 
     def _read():
@@ -481,7 +508,7 @@ async def get_skill_content(name: str, profile: Optional[str] = None):
             content = skill_md.read_text(encoding="utf-8-sig")
         except OSError as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
-        return {"name": name, "content": content, "path": str(skill_md)}
+        return {"name": name, "content": content, "path": str(skill_md), **_skill_manifest(found["path"])}
 
     return await scoped_to_thread(profile, _read)
 

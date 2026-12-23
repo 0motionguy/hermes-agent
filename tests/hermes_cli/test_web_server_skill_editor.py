@@ -11,6 +11,8 @@ gap for headless/VPS users. These tests pin:
 - POST /api/cron/jobs accepts ``skills`` and persists it on the job;
   PUT /api/cron/jobs/{id} can update the list.
 """
+import sys
+
 import pytest
 
 
@@ -76,6 +78,19 @@ class TestSkillContent:
         assert data["name"] == "dashboard-skill"
         assert data["content"].startswith("---")
         assert "Do the thing." in data["content"]
+
+    def test_content_lists_only_the_selected_skills_visible_files(self, client, isolated_profiles):
+        root = isolated_profiles["worker_alpha"] / "skills" / "worker-skill"
+        for name in ["scripts/nested/run.py", "README.md", ".env", ".git/config", "__pycache__/junk.pyc"]:
+            path = root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("private contents")
+        if sys.platform != "win32":
+            (root / "link").symlink_to(isolated_profiles["default"], target_is_directory=True)
+            (root / "file-link").symlink_to(root / "README.md")
+        response = client.get("/api/skills/content", params={"name": "worker-skill", "profile": "worker_alpha"})
+        assert response.json()["files"] == ["README.md", "SKILL.md", "scripts/nested/run.py"]
+        assert "private contents" not in response.text
 
     def test_get_and_update_by_frontmatter_display_name(
         self, client, isolated_profiles

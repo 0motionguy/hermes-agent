@@ -12,13 +12,18 @@ export function getSkills(profile?: ProfileScope): Promise<SkillInfo[]> {
   })
 }
 
+interface SkillContent {
+  content: string
+  name: string
+  path: string
+  files?: string[]
+  files_truncated?: boolean
+}
+
 /** Raw SKILL.md text (frontmatter included) for ANY skill — bundled, hub, or
  *  learned — backing the Capabilities detail pane's full-skill view. */
-export function getSkillContent(
-  name: string,
-  profile?: ProfileScope
-): Promise<{ content: string; name: string; path: string }> {
-  return window.hermesDesktop.api<{ content: string; name: string; path: string }>({
+export function getSkillContent(name: string, profile?: ProfileScope): Promise<SkillContent> {
+  return window.hermesDesktop.api<SkillContent>({
     ...capabilityScoped(profile),
     path: `/api/skills/content?name=${encodeURIComponent(name)}`
   })
