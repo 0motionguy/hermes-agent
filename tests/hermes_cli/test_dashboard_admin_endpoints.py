@@ -673,6 +673,7 @@ class TestOfficialSkillsCatalogEndpoint:
             _FakeMeta("official/gifs/gif-search", "builtin", "official"),
             _FakeMeta("official/creative/ascii-art", "builtin", "official"),
         ]
+        metas[1].path = "upstream/ascii-art"
         monkeypatch.setattr(
             "tools.skills_hub_official.OptionalSkillSource.list_local",
             lambda self: metas,
@@ -695,6 +696,7 @@ class TestOfficialSkillsCatalogEndpoint:
         # Installed flag comes from the profile's hub lock.
         assert by_ident["official/gifs/gif-search"]["installed"] is True
         assert by_ident["official/creative/ascii-art"]["installed"] is False
+        assert by_ident["official/creative/ascii-art"]["sourceUrl"] == "https://github.com/owner/repo/tree/main/upstream/ascii-art"
 
 
 class TestSkillsHubPreviewEndpoint:
@@ -723,6 +725,16 @@ class TestSkillsHubPreviewEndpoint:
         # Binary file is masked, text files decode.
         assert "icon.png" in body["files"]
         assert sorted(body["files"]) == ["SKILL.md", "icon.png", "notes.txt"]
+
+    def test_preview_uses_the_resolved_bundle_not_catalog_metadata(self, monkeypatch):
+        identifier = "official/creative/example"
+        bundle = _FakeBundle(identifier, source="official")
+        url = f"https://github.com/author/repo/tree/{'a' * 40}/nested/example"
+        bundle.metadata = {"source_url": url, "upstream_repo": "author/repo", "upstream_path": "nested/example"}
+        monkeypatch.setattr("hermes_cli.web_routers.skills._resolve_hub_skill",
+                            lambda *args: (_FakeMeta(identifier), bundle, None))
+        response = self.client.get("/api/skills/hub/preview", params={"identifier": identifier})
+        assert response.json()["source_url"] == url
 
     def test_preview_404_when_unresolved(self, monkeypatch):
         monkeypatch.setattr(

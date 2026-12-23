@@ -95,6 +95,31 @@ class TestSkillContent:
         ]
         assert "private contents" not in response.text
 
+    def test_manifest_skips_junctions_and_unreadable_or_unencodable_entries(self, tmp_path, monkeypatch):
+        from pathlib import Path
+        from hermes_cli.web_routers import skills
+        from pm import filesystem
+
+        def walk(root, onerror=None):
+            dirs = ["junction", "blocked-dir", "visible"]
+            yield root, dirs, ["SKILL.md", "blocked-file", "caf\udce9.txt", "café.txt"]
+            for name in dirs:
+                yield root / name, [], ["nested.txt"]
+            if onerror:
+                onerror(PermissionError())
+
+        def link(path):
+            if path.name.startswith("blocked"):
+                raise PermissionError()
+            return False
+
+        monkeypatch.setattr(skills.os, "walk", walk)
+        monkeypatch.setattr(filesystem, "is_junction", lambda path: path.name == "junction")
+        monkeypatch.setattr(Path, "is_symlink", link)
+        monkeypatch.setattr(Path, "is_file", lambda path: True)
+        manifest = skills._skill_manifest(tmp_path)
+        assert manifest == {"files": ["SKILL.md", "café.txt", "visible/nested.txt"], "files_truncated": True}
+
     def test_get_and_update_by_frontmatter_display_name(
         self, client, isolated_profiles
     ):

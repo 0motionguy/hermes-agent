@@ -270,8 +270,9 @@ def _upstream_url(upstream):
     """OptionalSkillSource installs the upstream files, not the local catalog stub."""
     if not isinstance(upstream, dict):
         return ""
-    repo, path = upstream.get("repo"), upstream.get("path")
-    if not isinstance(repo, str) or repo.count("/") != 1 or not isinstance(path, str):
+    repo = str(upstream.get("repo", "")).strip().strip("/")
+    path = "/".join(part for part in str(upstream.get("path", "")).strip().split("/") if part not in ("", "."))
+    if repo.count("/") != 1 or not path:
         return ""
     target = f"{repo}/{path}"
     if any(p in {".", ".."} or not re.fullmatch(r"[\w.-]+", p) for p in target.split("/")):

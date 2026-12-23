@@ -39,7 +39,7 @@ def test_market_links_upstream_optional_skills_to_their_real_files(mod, tmp_path
     skill = tmp_path / "optional-skills/creative/movie"
     skill.mkdir(parents=True)
     (skill / "SKILL.md").write_text(
-        "---\nname: movie\nmetadata:\n  hermes:\n    upstream:\n      repo: org/tools\n      path: skills/movie\n---\n")
+        "---\nname: movie\nmetadata:\n  hermes:\n    upstream:\n      repo: /org/tools/\n      path: /skills/./movie/\n---\n")
     monkeypatch.setattr(mod, "REPO_ROOT", str(tmp_path))
     [entry] = mod.extract_local_skills()
     assert entry["installIdentifier"] == "official/creative/movie"

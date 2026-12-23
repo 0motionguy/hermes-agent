@@ -9,6 +9,7 @@ seam so ``monkeypatch.setattr(<owning module>, ...)`` keeps working.
 
 import asyncio
 import os
+import re
 from pathlib import Path
 from typing import Optional
 
@@ -150,6 +151,29 @@ async def list_skill_hub_updates(profile: Optional[str] = None):
         return await _check_hub_updates(profile)
 
 
+def _github_directory(repo, path):
+    if not repo or not path or repo.count("/") != 1:
+        return None
+    if any(p in {".", ".."} or not re.fullmatch(r"[\w.-]+", p) for p in f"{repo}/{path}".split("/")):
+        return None
+    return f"https://github.com/{repo}/tree/main/{path}"
+
+
+def _preview_source(bundle):
+    """Use the adapter's resolved location, not a possibly stale catalog row."""
+    metadata = getattr(bundle, "metadata", None) or {}
+    url = metadata.get("source_url")
+    if isinstance(url, str) and url.startswith("https://github.com/") and "/tree/" in url:
+        return url
+    if metadata.get("upstream_repo"):
+        return _github_directory(metadata["upstream_repo"], metadata.get("upstream_path"))
+    if getattr(bundle, "source", None) == "official" and bundle.identifier.startswith("official/"):
+        from tools.skills_hub_official import OptionalSkillSource
+        rel = bundle.identifier.removeprefix("official/")
+        return _github_directory(OptionalSkillSource.OFFICIAL_REPO, f"{OptionalSkillSource.OPTIONAL_SKILLS_PREFIX}/{rel}")
+    return None
+
+
 @hub_router.get("/api/skills/hub/official")
 async def list_official_skills(profile: Optional[str] = None):
     """The ENTIRE optional-skills catalog (local scan), marked installed for ``profile``."""
@@ -167,6 +191,8 @@ async def list_official_skills(profile: Optional[str] = None):
             rel = ident.split("/", 1)[-1] if "/" in ident else ident
             payload["category"] = rel.split("/", 1)[0] if "/" in rel else "general"
             payload["installed"] = ident in installed
+            if url := _github_directory(m.repo, getattr(m, "path", None)):
+                payload["sourceUrl"] = url
             out.append(payload)
         return {"skills": out}
 
@@ -287,6 +313,7 @@ async def preview_skill_hub(identifier: str = "", profile: Optional[str] = None)
             "identifier": getattr(m, "identifier", ident) or ident,
             "trust_level": getattr(m, "trust_level", "community") or "community",
             "repo": getattr(m, "repo", None), "tags": list(getattr(m, "tags", None) or []),
+            "source_url": _preview_source(bundle),
             "skill_md": skill_md, "files": sorted(files.keys())}
 
     return await _hub_lookup(_run, ident, "skills hub preview failed", "Hub preview failed")
@@ -474,24 +501,42 @@ _MANIFEST_LIMIT = 500
 
 def _skill_manifest(root: Path) -> dict:
     from agent.skill_utils import EXCLUDED_SKILL_DIRS
+    from pm.filesystem import is_junction
 
     # Discovery skips dependency trees; package inspection must show bundled scripts there.
     excluded = EXCLUDED_SKILL_DIRS - {"node_modules"}
     files = []
-    for count, (directory, dirs, names) in enumerate(os.walk(root)):
+    incomplete = False
+
+    def skipped(_error):
+        nonlocal incomplete
+        incomplete = True
+
+    def visible(path: Path, *, directory: bool) -> bool:
+        try:
+            path.name.encode("utf-8")  # POSIX filenames may contain surrogate escapes.
+            if path.name.startswith(".") or path.is_symlink():
+                return False
+            if directory:
+                return path.name not in excluded and not is_junction(path)
+            return not path.name.endswith(".pyc") and path.is_file()
+        except (OSError, UnicodeEncodeError) as exc:
+            skipped(exc)
+            return False
+
+    for count, (directory, dirs, names) in enumerate(os.walk(root, onerror=skipped)):
         if count >= _MANIFEST_LIMIT:
-            return {"files": sorted(files), "files_truncated": True}
+            incomplete = True
+            break
         base = Path(directory)
-        dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in excluded
-                         and not (base / d).is_symlink())
+        dirs[:] = sorted(d for d in dirs if visible(base / d, directory=True))
         for name in sorted(names):
-            path = base / name
-            if name.startswith(".") or name.endswith(".pyc") or path.is_symlink() or not path.is_file():
+            if not visible(base / name, directory=False):
                 continue
             if len(files) >= _MANIFEST_LIMIT:
                 return {"files": sorted(files), "files_truncated": True}
-            files.append(path.relative_to(root).as_posix())
-    return {"files": sorted(files)}
+            files.append((base / name).relative_to(root).as_posix())
+    return {"files": sorted(files), "files_truncated": incomplete}
 
 
 @router.get("/api/skills/content")
