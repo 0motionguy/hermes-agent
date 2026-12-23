@@ -173,7 +173,8 @@ it('only previews the opened public skill, using its exact install target and ac
   setup()
   const open = await screen.findByRole('button', { name: 'Film' })
   expect(requests('preview')).toHaveLength(0)
-  const bundle = { skill_md: '# Make a movie', files: ['SKILL.md', 'scripts/nested/movie.py'] }
+  const source = `https://github.com/example/tools/tree/${'a'.repeat(40)}/skills/movie`
+  const bundle = { skill_md: '# Make a movie', files: ['SKILL.md', 'scripts/nested/movie.py'], source_url: source }
   const serve = api.getMockImplementation()!
   api.mockImplementation(request => request.path.includes('/preview') ? Promise.resolve(bundle) : serve(request))
   fireEvent.click(open)
@@ -182,9 +183,33 @@ it('only previews the opened public skill, using its exact install target and ac
   expect(requests('preview')[0][0]).toMatchObject({
     path: `/api/skills/hub/preview?identifier=${encodeURIComponent(target)}`, profile: 'alice', connectionId: 'local'
   })
-  expect(dialog.getByRole('link', { name: 'Source' }).getAttribute('href')).toMatch(/tree\/main\/optional-skills\/creative\/movie$/)
+  expect(dialog.getByRole('link', { name: 'Source' }).getAttribute('href')).toBe(source)
+  expect(dialog.getByRole('link', { name: 'movie.py' }).getAttribute('href')).toBe(
+    `${source.replace('/tree/', '/blob/')}/scripts/nested/movie.py`
+  )
   expect(dialog.getByText('movie.py').closest('details')?.textContent).toContain('nested')
   expect(requests('install')).toHaveLength(0)
+})
+
+it('retries a metadata-only preview and never guesses file links for an older backend', async () => {
+  queryClient.setQueryData(['public-catalog', 'skills'], parseCatalog('skills', [
+    { name: 'Film', source: 'optional', installIdentifier: 'official/creative/movie' }
+  ]))
+  setup()
+  const open = await screen.findByRole('button', { name: 'Film' })
+  const serve = api.getMockImplementation()!
+  let empty = true
+  api.mockImplementation(request => request.path.includes('/preview')
+    ? Promise.resolve(empty ? { skill_md: '', files: [] } : { skill_md: 'Recovered', files: ['SKILL.md'] })
+    : serve(request))
+  fireEvent.click(open)
+  const dialog = within(await screen.findByRole('dialog'))
+  const retry = await dialog.findByRole('button', { name: 'Try again' })
+  empty = false
+  fireEvent.click(retry)
+  expect(await dialog.findByText('Recovered')).toBeTruthy()
+  expect(dialog.queryByRole('link', { name: 'SKILL.md' })).toBeNull()
+  expect(requests('preview')).toHaveLength(2)
 })
 
 it('keeps the public snapshot footer off a provider row in the list detail', async () => {

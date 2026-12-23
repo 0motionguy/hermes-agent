@@ -113,6 +113,7 @@ interface CatalogBrowserProps {
   onDetailEscape?: () => boolean
   /** Called when the detail dialog closes or the selected catalog entry changes. */
   onDetailExit?: () => void
+  renderSourceLink?: (entry: CatalogEntry) => ReactNode
   renderInstalledDetail?: (entry: CatalogEntry, inDialog?: boolean) => ReactNode
   /** Returning `false` suppresses both the action slot and the uninstalled Install fallback. */
   renderInstalledAction?: (entry: CatalogEntry, surface?: 'detail' | 'item') => ReactNode | false
@@ -1343,6 +1344,7 @@ export const CatalogBrowser = memo(function CatalogBrowser({
   onDetailEscape,
   onDetailExit,
   renderInstalledDetail,
+  renderSourceLink,
   renderInstalledAction,
   installedOnly,
   selectedEntryId,
@@ -1597,6 +1599,7 @@ export const CatalogBrowser = memo(function CatalogBrowser({
       onSearch={searchFor}
       onTag={toggleTag}
       related={related}
+      sourceLink={renderSourceLink?.(selected)}
     />
   ) : null
 

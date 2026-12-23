@@ -13,7 +13,7 @@ import type { SkillInfo } from '@/types/hermes'
 import type { CatalogSource } from '@/types/skill-catalog'
 import type { SkillHubSourcesResponse } from '@/types/skill-hub'
 
-import { SkillPreview } from '../skills/skill-preview'
+import { SkillPreview, SkillSourceLink } from '../skills/skill-preview'
 import { skillSearchTerms } from '../skills/skills-data'
 
 import { CatalogAlert } from './catalog-alert'
@@ -362,9 +362,17 @@ function ScopedSkillCatalog({
             identifier={identifier}
             key={`${scope}:${identifier}`}
             profile={profile}
-            sourceUrl={entry.sourceUrl}
           />
         ) : null
+      }}
+      renderSourceLink={entry => {
+        const identifier = installIdentifier(entry)
+
+        if (entry.provider || !identifier || catalog.skillsById.has(entry.id)) {
+          return null
+        }
+
+        return <SkillSourceLink fallback={catalog.officialFor(entry)?.sourceUrl ?? entry.sourceUrl} identifier={identifier} profile={profile} />
       }}
       searchHints={searchHints}
       sourceMore={providers.sourceMore}

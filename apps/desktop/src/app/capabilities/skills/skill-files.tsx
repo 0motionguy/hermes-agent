@@ -75,7 +75,8 @@ export function SkillFiles({ files, sourceUrl, truncated }: {
     return null
   }
 
-  const base = sourceUrl?.match(/^https:\/\/github\.com\/[^/]+\/[^/]+\/tree\/[^?#]+$/)
+  // A branch can move between preview and click. Only link files at an immutable revision.
+  const base = sourceUrl?.match(/^https:\/\/github\.com\/[^/]+\/[^/]+\/tree\/[a-f\d]{40}\//i)
     ? sourceUrl.replace('/tree/', '/blob/')
     : undefined
 

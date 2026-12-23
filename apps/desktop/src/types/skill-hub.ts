@@ -51,6 +51,7 @@ export interface SkillHubPreview {
   trust_level: string
   repo: string | null
   tags: string[]
+  source_url?: string | null
   skill_md: string
   files: string[]
 }

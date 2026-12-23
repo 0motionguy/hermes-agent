@@ -22,6 +22,7 @@ interface CatalogDetailProps {
   kind: CatalogKind
   action?: ReactNode
   management?: ReactNode
+  sourceLink?: ReactNode
   related: CatalogEntry[]
   onCategory?: (category: string) => void
   onTag?: (tag: string) => void
@@ -32,7 +33,7 @@ interface CatalogDetailProps {
 }
 
 /** Title, author line and outbound links at the top of the inspector. */
-function CatalogDetailHeader({ entry, action, dialog, kind }: Pick<CatalogDetailProps, 'entry' | 'action' | 'dialog' | 'kind'>) {
+function CatalogDetailHeader({ entry, action, dialog, kind, sourceLink }: Pick<CatalogDetailProps, 'entry' | 'action' | 'dialog' | 'kind' | 'sourceLink'>) {
   const { t } = useI18n()
   const c = t.catalog
   const Title = dialog ? DialogTitle : 'h3'
@@ -51,13 +52,13 @@ function CatalogDetailHeader({ entry, action, dialog, kind }: Pick<CatalogDetail
               </div>
             </div>
           </div>
-          {(entry.sourceUrl || entry.docsUrl) && (
+          {(sourceLink || entry.sourceUrl || entry.docsUrl) && (
             <div className="flex flex-wrap gap-3 text-xs">
-              {entry.sourceUrl && (
+              {sourceLink ?? (entry.sourceUrl && (
                 <ExternalLink href={entry.sourceUrl} showExternalIcon={kind === 'skills'}>
                   {kind === 'skills' ? c.source : c.repository}
                 </ExternalLink>
-              )}
+              ))}
               {entry.docsUrl && <ExternalLink href={entry.docsUrl}>{c.documentation}</ExternalLink>}
             </div>
           )}
@@ -72,6 +73,7 @@ export function CatalogDetail({
   kind,
   action,
   management,
+  sourceLink,
   related,
   onCategory,
   onTag,
@@ -109,7 +111,7 @@ export function CatalogDetail({
           src={entry.imageUrl}
         />
       )}
-      <CatalogDetailHeader action={action} dialog={dialog} entry={entry} kind={kind} />
+      <CatalogDetailHeader action={action} dialog={dialog} entry={entry} kind={kind} sourceLink={sourceLink} />
 
       <p className="whitespace-pre-wrap break-words text-[length:var(--conversation-caption-font-size)] leading-relaxed text-(--ui-text-secondary)">
         {entry.description}

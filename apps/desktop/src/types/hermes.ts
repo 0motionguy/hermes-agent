@@ -1312,6 +1312,7 @@ export interface SkillInfo extends Partial<CatalogManagedInstallation> {
 /** One entry of the built-in optional-skills catalog (optional-skills/ in the
  *  repo) — official skills that ship with Hermes but install on demand. */
 export interface OfficialSkillInfo {
+  sourceUrl?: string
   category: string
   description: string
   identifier: string
