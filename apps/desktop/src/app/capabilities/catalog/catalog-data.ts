@@ -299,6 +299,7 @@ export async function fetchCatalog(kind: CatalogKind): Promise<CatalogEntry[]> {
     let response = await request(kind === 'skills' ? 'skills-market' : kind)
 
     if (kind === 'skills' && response.status === 404) {
+      armDeadline()
       response = await request(kind)
     }
 

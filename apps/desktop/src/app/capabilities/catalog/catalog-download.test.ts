@@ -88,6 +88,20 @@ describe('catalog download liveness', () => {
     }
   )
 
+  it('gives fallback headers their own inactivity deadline after a slow 404', async () => {
+    let attempts = 0
+    const fetch = vi.fn(async (_url: string, { signal }: { signal: AbortSignal }) => {
+      await new Promise(resolve => setTimeout(resolve, 40_000))
+      signal.throwIfAborted()
+
+      return ++attempts === 1 ? new Response(null, { status: 404 }) : Response.json([])
+    })
+    vi.stubGlobal('fetch', fetch)
+    const result = fetchCatalog('skills').catch(error => error)
+    await vi.advanceTimersByTimeAsync(80_000)
+    expect(await result).toEqual([])
+  })
+
   it('reports a stalled body as a timeout, not user cancellation', async () => {
     const stream = serveStream()
     const result = fetchCatalog('skills').catch(error => error)
