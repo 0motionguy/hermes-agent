@@ -35,6 +35,10 @@ def mod():
     return module
 
 
+def test_upstream_null_path_is_not_a_directory(mod):
+    assert mod._upstream_url({"repo": "org/tools", "path": None}) == ""
+
+
 def test_market_links_upstream_optional_skills_to_their_real_files(mod, tmp_path, monkeypatch):
     skill = tmp_path / "optional-skills/creative/movie"
     skill.mkdir(parents=True)

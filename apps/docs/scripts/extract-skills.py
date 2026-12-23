@@ -271,7 +271,7 @@ def _upstream_url(upstream):
     if not isinstance(upstream, dict):
         return ""
     repo = str(upstream.get("repo", "")).strip().strip("/")
-    path = "/".join(part for part in str(upstream.get("path", "")).strip().split("/") if part not in ("", "."))
+    path = "/".join(part for part in str(upstream.get("path") or "").strip().split("/") if part not in ("", "."))
     if repo.count("/") != 1 or not path:
         return ""
     target = f"{repo}/{path}"
