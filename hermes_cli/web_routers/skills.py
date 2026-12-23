@@ -69,10 +69,9 @@ def _resolve_hub_skill(ident: str, profile: Optional[str]):
         return _resolve_source_meta_and_bundle(ident, sources)
 
 
-# Sources subsumed by an available hermes-index (progressive per-source fan-out
-# skips them: ~70 GitHub calls per keystroke saved). Keep in sync with
-# parallel_search_sources' _api_source_ids.
-_API_SOURCE_IDS = frozenset({"github", "skills-sh", "clawhub", "lobehub", "well-known"})
+# The dashboard fans out automatically to searchable sources, not just
+# explicitly selected ones. Suppress opt-in adapters even without the index.
+_API_SOURCE_IDS = frozenset({"github", "lobehub", "well-known"})
 
 
 def _flag(obj, attr: str) -> bool:
@@ -227,9 +226,11 @@ async def list_skills_hub_sources(profile: Optional[str] = None):
                     except Exception:
                         featured = []
             out.append(entry)
-        # Which sources are worth searching individually (see _API_SOURCE_IDS).
+        from tools.skills_hub_models import EXPLICIT_SOURCE_IDS
+
         for entry in out:
-            entry["searchable"] = not (index_available and entry["id"] in _API_SOURCE_IDS)
+            entry["searchable"] = entry["id"] not in EXPLICIT_SOURCE_IDS and not (
+                index_available and entry["id"] in _API_SOURCE_IDS)
         return {
             "sources": out, "index_available": index_available, "featured": featured,
             "installed": _installed_hub_identifiers(profile)}

@@ -718,11 +718,11 @@ all refuse to change it, in every kind of session; your own edits still work. Se
 
 Browse, search, install, and manage skills from online registries, `skills.sh`, direct well-known skill endpoints, and official optional skills.
 
-Unfiltered searches (CLI, TUI, and the dashboard) are answered from a cached centralized index that covers the external registries. That index is rebuilt periodically, so when it has no match for your query Hermes also asks `skills.sh`, ClawHub, LobeHub and well-known endpoints directly — a skill published minutes ago still shows up. That extra pass gets at most 8 seconds of the search budget, so a slow registry cannot turn a miss into a long wait. Custom GitHub taps are not part of that fallback (search them with `--source github`, or via the index once it catches up), and provider filters such as `--source nvidia` do not trigger it (those registries carry no provider data).
+Unfiltered searches in the CLI, TUI and dashboard use a cached index. If a non-empty query returns no matches, Hermes can also query LobeHub and well-known endpoints within an eight-second budget. Provider filters such as `--source nvidia` skip that fallback. To search custom GitHub taps directly, use `--source github`.
 
 ### Common commands
 
-The published index excludes skills.sh and ClawHub. When the index returns matches, default search skips both registries and a short-name install can miss a skill. An index miss can still trigger live lookups. To search either registry directly, pass `--source skills-sh` or `--source clawhub`. For installation, use the full identifier returned by that search instead of the short name.
+Default search, browsing and short-name installs exclude skills.sh and ClawHub, even if the index is unavailable or returns no matches. To search one deliberately, pass `--source skills-sh` or `--source clawhub`. Review the source before installing by full identifier. Existing installations are not removed.
 
 ```bash
 hermes skills browse                              # Browse all hub skills (official first)
