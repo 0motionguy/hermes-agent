@@ -1,6 +1,7 @@
 import { Codicon } from '@/components/ui/codicon'
 import { useI18n } from '@/i18n'
 import { ExternalLink } from '@/lib/external-link'
+import { AlertTriangle } from '@/lib/icons'
 
 const MAX_FOLDER_DEPTH = 64
 
@@ -13,17 +14,23 @@ function directory(): Directory {
   return { folders: new Map(), files: [] }
 }
 
-function fileTree(files: string[]) {
+function fileTree(files: string[], nodeModulesDirs: string[]) {
   const root = directory()
+  let bundled = nodeModulesDirs.length > 0
 
-  for (const path of [...files].sort()) {
+  for (const path of [...nodeModulesDirs.map(dir => `${dir}/`), ...files].sort()) {
     const parts = path.replaceAll('\\', '/').split('/')
 
-    if (parts.length > MAX_FOLDER_DEPTH || parts.some(part => !part || part === '.' || part === '..')) {
+    const name = parts.pop()!
+
+    if (parts.some(part => part.toLowerCase() === 'node_modules')) {
+      bundled = true
+    }
+
+    if (parts.length >= MAX_FOLDER_DEPTH || parts.some(part => !part || part === '.' || part === '..')) {
       continue
     }
 
-    const name = parts.pop()!
     let current = root
 
     for (const part of parts) {
@@ -33,10 +40,12 @@ function fileTree(files: string[]) {
       current = child
     }
 
-    current.files.push(name)
+    if (name && name !== '.' && name !== '..') {
+      current.files.push(name)
+    }
   }
 
-  return root
+  return { root, bundled }
 }
 
 function FileList({ node, base }: { node: Directory; base?: string }) {
@@ -50,12 +59,16 @@ function FileList({ node, base }: { node: Directory; base?: string }) {
       ))}
       {[...node.folders].map(([name, child]) => (
         <li key={`${name}/`}>
-          <details open>
-            <summary className="cursor-pointer py-0.5">{name}/</summary>
-            <div className="pl-4">
-              <FileList base={base && `${base}/${encodeURIComponent(name)}`} node={child} />
-            </div>
-          </details>
+          {child.files.length || child.folders.size ? (
+            <details open>
+              <summary className="cursor-pointer py-0.5">{name}/</summary>
+              <div className="pl-4">
+                <FileList base={base && `${base}/${encodeURIComponent(name)}`} node={child} />
+              </div>
+            </details>
+          ) : (
+            <span className="flex items-center gap-1.5 py-0.5"><Codicon name="folder" size="0.875rem" />{name}/</span>
+          )}
         </li>
       ))}
     </ul>
@@ -64,16 +77,19 @@ function FileList({ node, base }: { node: Directory; base?: string }) {
 
 /** Only public GitHub directories have a known per-file destination. Local and
  * provider manifests are display data, never paths for the desktop filesystem. */
-export function SkillFiles({ files, sourceUrl, truncated }: {
+export function SkillFiles({ files = [], nodeModulesDirs = [], sourceUrl, truncated }: {
   files?: string[]
+  nodeModulesDirs?: string[]
   sourceUrl?: string | null
   truncated?: boolean
 }) {
   const { t } = useI18n()
 
-  if (!files?.length) {
+  if (!files.length && !nodeModulesDirs.length && !truncated) {
     return null
   }
+
+  const { root, bundled } = fileTree(files, nodeModulesDirs)
 
   // A branch can move between preview and click. Only link files at an immutable revision.
   const base = sourceUrl?.match(/^https:\/\/github\.com\/[^/]+\/[^/]+\/tree\/[a-f\d]{40}\//i)
@@ -83,8 +99,14 @@ export function SkillFiles({ files, sourceUrl, truncated }: {
   return (
     <section className="min-w-0 space-y-2 text-xs" data-selectable-text="true">
       <h4 className="font-medium">{t.skills.hub.files} ({files.length})</h4>
+      {bundled && (
+        <p className="flex items-start gap-1.5 leading-relaxed text-foreground" role="alert">
+          <AlertTriangle aria-hidden className="mt-0.5 size-3.5 shrink-0 text-ds-warning" />
+          <span>{t.catalog.nodeModulesWarning}</span>
+        </p>
+      )}
       <div className="max-h-64 overflow-auto font-mono wrap-anywhere text-(--ui-text-secondary)">
-        <FileList base={base} node={fileTree(files)} />
+        <FileList base={base} node={root} />
       </div>
       {truncated && <p>{t.preview.truncated}</p>}
     </section>

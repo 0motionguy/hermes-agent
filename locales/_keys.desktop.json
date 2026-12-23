@@ -830,6 +830,7 @@
     "catalog.nextSlide",
     "catalog.noCategoryMatches",
     "catalog.noResults",
+    "catalog.nodeModulesWarning",
     "catalog.pinned",
     "catalog.platforms",
     "catalog.previousSlide",

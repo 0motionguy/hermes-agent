@@ -299,6 +299,7 @@
   "catalog.newest": ["de","es","fr"],
   "catalog.nextSlide": ["ar","de","es","fr","ja","ru","zh","zh-hant"],
   "catalog.noResults": ["de","es","fr"],
+  "catalog.nodeModulesWarning": ["de","es","fr"],
   "catalog.pinned": ["de","es","fr"],
   "catalog.platforms": ["de","es","fr"],
   "catalog.previousSlide": ["ar","de","es","fr","ja","ru","zh","zh-hant"],

@@ -95,6 +95,20 @@ class TestSkillContent:
         ]
         assert "private contents" not in response.text
 
+    def test_node_modules_remains_visible_without_listed_children(self, tmp_path, monkeypatch):
+        from hermes_cli.web_routers import skills
+
+        (tmp_path / "SKILL.md").write_text("Readable")
+        (tmp_path / "node_modules").mkdir()
+        (tmp_path / "scripts" / "node_modules").mkdir(parents=True)
+        assert skills._skill_manifest(tmp_path)["node_modules_dirs"] == ["node_modules", "scripts/node_modules"]
+
+        monkeypatch.setattr(skills, "_MANIFEST_LIMIT", 1)
+        (tmp_path / "extra.txt").touch()
+        manifest = skills._skill_manifest(tmp_path)
+        assert manifest["files_truncated"]
+        assert manifest["node_modules_dirs"] == ["node_modules"]
+
     def test_manifest_skips_junctions_and_unreadable_or_unencodable_entries(self, tmp_path, monkeypatch):
         from pathlib import Path
         from hermes_cli.web_routers import skills

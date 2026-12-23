@@ -8,6 +8,7 @@ import { queryClient } from '@/lib/query-client'
 import type { SkillInfo } from '@/types/hermes'
 
 import { SkillDetail } from './skill-detail'
+import { SkillFiles } from './skill-files'
 import { skillsQueryKey } from './skills-data'
 
 const setSkillLocked = vi.fn()
@@ -61,6 +62,17 @@ describe('SkillDetail lock control', () => {
     renderDetail('local')
     expect((await screen.findByText('notes.md')).closest('details')?.textContent).toContain('references')
     expect(screen.getByText(/body/)).toBeTruthy()
+  })
+
+  it('keeps a warning above a truncated tree even without dependency filenames', () => {
+    const { rerender } = render(<SkillFiles files={['SKILL.md']} nodeModulesDirs={['node_modules']} truncated />)
+    expect(screen.getByRole('alert').textContent).toContain('Review')
+    expect(screen.getByText('node_modules/')).toBeTruthy()
+    rerender(<SkillFiles files={['scripts\\node_modules\\pkg\\index.js']} />)
+    expect(screen.getByRole('alert').textContent).toContain('node_modules')
+    expect(screen.getByText('index.js')).toBeTruthy()
+    rerender(<SkillFiles files={['node_modules.md', 'scripts/no_node_modules/index.js']} />)
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('locks any provenance (bundled here) with the scoped profile', async () => {

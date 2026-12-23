@@ -125,7 +125,14 @@ export function SkillDetail({
         </div>
         <p className="text-xs text-(--ui-text-tertiary)">{locked ? t.skills.lockHint : t.skills.unlockedHint}</p>
       </div>
-      {!editor && <SkillFiles files={contentQuery.data?.files} key={skill.name} truncated={contentQuery.data?.files_truncated} />}
+      {!editor && (
+        <SkillFiles
+          files={contentQuery.data?.files}
+          key={skill.name}
+          nodeModulesDirs={contentQuery.data?.node_modules_dirs}
+          truncated={contentQuery.data?.files_truncated}
+        />
+      )}
       {editor ??
         (contentQuery.isLoading ? (
           redesign ? (

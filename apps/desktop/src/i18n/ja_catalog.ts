@@ -65,6 +65,7 @@ export const jaCatalog = {
   retry: '再試行',
   more: 'さらに表示',
   pinned: 'レビュー済みコミット',
+  nodeModulesWarning: 'このスキルには node_modules が含まれています。実行する前に同梱のコードを確認してください。',
   snapshotHint: 'Hermesカタログの情報です。閲覧時に提供元のリポジトリへ接続することはありません。',
   installHint: 'インストール前にソースを確認してください。変更は新しいセッションに適用されます。',
   results: (count: number) => `${count.toLocaleString('ja')}件の結果`,

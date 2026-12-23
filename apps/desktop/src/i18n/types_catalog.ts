@@ -69,6 +69,7 @@ export interface CatalogTranslations {
   retry: string
   more: string
   pinned: string
+  nodeModulesWarning: string
   snapshotHint: string
   installHint: string
   results: (count: number) => string

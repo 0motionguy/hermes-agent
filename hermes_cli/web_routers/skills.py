@@ -506,6 +506,7 @@ def _skill_manifest(root: Path) -> dict:
     # Discovery skips dependency trees; package inspection must show bundled scripts there.
     excluded = EXCLUDED_SKILL_DIRS - {"node_modules"}
     files = []
+    node_modules = []
     incomplete = False
 
     def skipped(_error):
@@ -530,13 +531,24 @@ def _skill_manifest(root: Path) -> dict:
             break
         base = Path(directory)
         dirs[:] = sorted(d for d in dirs if visible(base / d, directory=True))
+        # Record the directory before the file limit can cut off its children.
+        for folder in dirs:
+            if folder.casefold() == "node_modules":
+                node_modules.append((base / folder).relative_to(root).as_posix())
         for name in sorted(names):
             if not visible(base / name, directory=False):
                 continue
             if len(files) >= _MANIFEST_LIMIT:
-                return {"files": sorted(files), "files_truncated": True}
+                incomplete = True
+                break
             files.append((base / name).relative_to(root).as_posix())
-    return {"files": sorted(files), "files_truncated": incomplete}
+        if len(files) >= _MANIFEST_LIMIT and (dirs or incomplete):
+            incomplete = True
+            break
+    result = {"files": sorted(files), "files_truncated": incomplete}
+    if node_modules:
+        result["node_modules_dirs"] = node_modules
+    return result
 
 
 @router.get("/api/skills/content")

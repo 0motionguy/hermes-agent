@@ -18,6 +18,7 @@ interface SkillContent {
   path: string
   files?: string[]
   files_truncated?: boolean
+  node_modules_dirs?: string[]
 }
 
 /** Raw SKILL.md text (frontmatter included) for ANY skill — bundled, hub, or
