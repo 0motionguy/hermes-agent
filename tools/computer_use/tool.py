@@ -1506,6 +1506,8 @@ def _capture_response(cap: CaptureResult, max_elements: int = _DEFAULT_MAX_ELEME
             elements_file=v.elements_file, screenshot_path=v.screenshot_path)
         if routed is not None:
             return routed
+        if session_id:  # No frame or analysis reached the agent for the next capture to reference.
+            _reset_screenshot_dedup(_scoped_sid(session_id))
         # Aux routing requested but failed (vision node down, empty analysis...): the multimodal envelope could
         # now break with a provider error, so degrade to text.
         advice = " Element-index actions still work — drive via the element list above." if v.visible else ""
