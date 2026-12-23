@@ -67,6 +67,7 @@ export const jaCatalog = {
   pinned: 'レビュー済みコミット',
   nodeModulesWarning: 'このスキルには node_modules が含まれています。実行する前に同梱のコードを確認してください。',
   partialFileList: '一部のファイルやフォルダーは表示されていません。node_modules フォルダーも一覧に含まれていない可能性があります。',
+  incompleteBundle: '一部のファイルをソースから取得できなかったため、この一覧は不完全な可能性があります。表示されていないファイルは未確認です。',
   snapshotHint: 'Hermesカタログの情報です。閲覧時に提供元のリポジトリへ接続することはありません。',
   installHint: 'インストール前にソースを確認してください。変更は新しいセッションに適用されます。',
   results: (count: number) => `${count.toLocaleString('ja')}件の結果`,

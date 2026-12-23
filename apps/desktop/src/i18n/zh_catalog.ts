@@ -65,6 +65,7 @@ export const zhCatalog = {
   pinned: '已审核的提交',
   nodeModulesWarning: '此技能包含 node_modules。运行技能前，请检查其中的代码。',
   partialFileList: '部分文件或文件夹未显示，其中可能包括 node_modules 文件夹。',
+  incompleteBundle: '部分文件无法从来源获取，此列表可能不完整。未显示的文件未经审查。',
   snapshotHint: '内容来自 Hermes 目录。浏览时不会连接来源代码仓库。',
   installHint: '安装前请检查源代码。更改将在新会话中生效。',
   results: (count: number) => `${count.toLocaleString('zh')} 个结果`,

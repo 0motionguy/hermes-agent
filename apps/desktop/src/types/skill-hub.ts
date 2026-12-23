@@ -52,6 +52,9 @@ export interface SkillHubPreview {
   repo: string | null
   tags: string[]
   source_url?: string | null
+  /** False when the adapter fetched the bundle without a full file tree or a
+   * support-file download failed — the file list may not cover everything. */
+  complete?: boolean
   skill_md: string
   files: string[]
 }

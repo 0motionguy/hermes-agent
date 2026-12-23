@@ -314,6 +314,9 @@ async def preview_skill_hub(identifier: str = "", profile: Optional[str] = None)
             "trust_level": getattr(m, "trust_level", "community") or "community",
             "repo": getattr(m, "repo", None), "tags": list(getattr(m, "tags", None) or []),
             "source_url": _preview_source(bundle),
+            # The GitHub adapter marks bundles fetched without a full tree or with a
+            # failed support-file download; sources without the flag are complete.
+            "complete": bool((getattr(bundle, "metadata", None) or {}).get("complete", True)),
             "skill_md": skill_md, "files": sorted(files.keys())}
 
     return await _hub_lookup(_run, ident, "skills hub preview failed", "Hub preview failed")
@@ -497,15 +500,22 @@ async def toggle_skill(body: SkillToggle, profile: Optional[str] = None):
 # A skill can be an external checkout. Bound the walk under the profile lock and
 # return only names, never arbitrary file contents or symlink targets.
 _MANIFEST_LIMIT = 500
+_MANIFEST_ENTRY_LIMIT = 10_000
+# Mirrors the folders Desktop collapses as dependency trees in skill-files.tsx.
+_DEPENDENCY_DIRS = frozenset({"node_modules", "venv", "site-packages", "__pycache__"})
 
 
 def _skill_manifest(root: Path) -> dict:
+    from itertools import islice
+
     from pm.filesystem import is_junction
 
     # Inspection includes hidden and dependency files that skill discovery ignores.
-    files = []
-    node_modules = []
+    files: list[str] = []
+    node_modules: list[str] = []
     incomplete = False
+    dirs_left = _MANIFEST_LIMIT
+    entries_left = _MANIFEST_ENTRY_LIMIT
 
     def skipped(_error):
         nonlocal incomplete
@@ -522,30 +532,56 @@ def _skill_manifest(root: Path) -> dict:
             skipped(exc)
             return False
 
-    for count, (directory, dirs, names) in enumerate(os.walk(root, onerror=skipped)):
-        if count >= _MANIFEST_LIMIT:
+    def deferred_name(name: str) -> bool:
+        return name.startswith(".") or name.casefold() in _DEPENDENCY_DIRS
+
+    # Track dependency ancestry so queued packages can be dropped at the file cap.
+    stack: list[tuple[Path, bool, bool]] = [(root, False, False)]
+    while stack:
+        directory, in_node_modules, deferred = stack.pop()
+        if in_node_modules and len(files) >= _MANIFEST_LIMIT:
+            continue
+        if dirs_left <= 0 or entries_left <= 0:
             incomplete = True
             break
-        base = Path(directory)
-        dirs[:] = sorted(d for d in dirs if visible(base / d, directory=True))
-        # Record the directory before the file limit can cut off its children.
-        for folder in dirs:
-            if folder.casefold() == "node_modules":
-                node_modules.append((base / folder).relative_to(root).as_posix())
-        for name in sorted(names) if len(files) < _MANIFEST_LIMIT else ():
-            if len(files) >= _MANIFEST_LIMIT:
-                break
-            if not visible(base / name, directory=False):
-                continue
-            files.append((base / name).relative_to(root).as_posix())
-        if len(files) >= _MANIFEST_LIMIT:
-            # Keep looking for dependency folders without spending the remaining
-            # directory budget on packages we have already flagged.
+        dirs_left -= 1
+        entries = []
+        try:
+            with os.scandir(directory) as scan:
+                entries.extend(islice(scan, entries_left))
+        except OSError as exc:
+            skipped(exc)
+        entries_left -= len(entries)
+        if not entries_left:
             incomplete = True
-            dirs[:] = [folder for folder in dirs if folder.casefold() != "node_modules"]
+        entries.sort(key=lambda e: (deferred or deferred_name(e.name), e.name))
+        pending: list[tuple[Path, bool, bool]] = []
+        for entry in entries:
+            path = directory / entry.name
+            try:
+                is_dir = entry.is_dir(follow_symlinks=False)
+            except OSError as exc:
+                skipped(exc)
+                continue
+            if not visible(path, directory=is_dir):
+                continue
+            relative = path.relative_to(root).as_posix()
+            if not is_dir:
+                if len(files) >= _MANIFEST_LIMIT:
+                    continue
+                files.append(relative)
+                if len(files) == _MANIFEST_LIMIT:
+                    incomplete = True  # More entries may exist past the cap.
+                continue
+            is_dependency = entry.name.casefold() == "node_modules"
+            # Record the directory before the file limit can cut off its children.
+            if is_dependency and not in_node_modules:
+                node_modules.append(relative)
+            pending.append((path, in_node_modules or is_dependency, deferred or deferred_name(entry.name)))
+        stack.extend(reversed(pending))
     result = {"files": sorted(files), "files_truncated": incomplete}
     if node_modules:
-        result["node_modules_dirs"] = node_modules
+        result["node_modules_dirs"] = sorted(node_modules)
     return result
 
 

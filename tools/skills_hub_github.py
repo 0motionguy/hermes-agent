@@ -305,21 +305,29 @@ class GitHubSource(SkillSource):
             return None
         files: dict[str, str | bytes] = {"SKILL.md": skill_md}
         if tree is not None:
-            complete = self._collect_tree_files(repo, skill_dir, tree[1], pinned_ref, referenced, files)
-            if complete is None:
+            tree_complete = self._collect_tree_files(repo, skill_dir, tree[1], pinned_ref, referenced, files)
+            if tree_complete is None:
                 return None
             # A bundle with a transiently failed blob fetch must not record the tree sha: the
             # update check would otherwise see "same revision" and never re-fetch the gap (#101454).
-            revision = (pinned_ref or tree[0]) if complete else ""
+            revision = (pinned_ref or tree[0]) if tree_complete else ""
+            complete = tree_complete
         else:
+            # No tree: only SKILL.md + referenced support files could be fetched. The
+            # manifest cannot be trusted to cover the skill directory.
             for rel_path in referenced:
                 self._add_support_file(repo, _skill_file_path(skill_dir, rel_path), rel_path, files, rel_path)
             revision = ""
+            complete = False
+        # A referenced support file that never arrived (failed fetch or dangling link) is a
+        # hole in the bundle the preview must be able to surface.
+        complete = complete and referenced.issubset(files)
         url = (f"https://github.com/{repo}/tree/{revision}" + (f"/{skill_path}" if skill_path else "")
                if revision else f"https://github.com/{repo}/{skill_path}")
         return SkillBundle(
             name=skill_dir.split("/")[-1] or repo.split("/")[-1], files=files, source="github", identifier=identifier,
-            trust_level=self.trust_level_for(identifier), metadata={"source_url": url, "source_revision": revision},
+            trust_level=self.trust_level_for(identifier),
+            metadata={"source_url": url, "source_revision": revision, "complete": complete},
         )
 
     def current_revision(self, identifier: str) -> str:

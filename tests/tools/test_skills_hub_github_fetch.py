@@ -1,6 +1,6 @@
 """GitHubSource file downloads: which host serves a skill's files."""
 
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import httpx
 import pytest
@@ -52,3 +52,78 @@ def test_unreachable_raw_host_falls_back_to_the_api_and_is_tried_once(monkeypatc
     source = GitHubSource(auth)
     assert [source._fetch_file_bytes("o/r", f"s/{i}.md", ref="c" * 40) for i in range(3)] == [b"body"] * 3
     assert hosts == ["raw.githubusercontent.com"] + ["api.github.com"] * 3
+
+
+class TestGitHubSourceFetchMissingReferencedFile:
+    def _source(self):
+        auth = MagicMock(spec=GitHubAuth)
+        return GitHubSource(auth=auth)
+
+    def test_fetch_skips_missing_referenced_file_and_keeps_the_rest(self):
+        md = (
+            "---\nname: demo\ndescription: demo\n---\n\n"
+            "See [guide](references/guide.md) and `references/missing.md`.\n"
+        )
+        tree_entries = [
+            {"path": "skills/demo/references/guide.md", "type": "blob", "mode": "100644"},
+        ]
+        source = self._source()
+        with patch.object(source, "_fetch_file_content", return_value=md), \
+             patch.object(source, "_get_repo_tree", return_value=("main", tree_entries)), \
+             patch.object(source, "_fetch_file_bytes", return_value=b"# guide"):
+            bundle = source.fetch("owner/repo/skills/demo")
+
+        assert bundle is not None
+        assert bundle.name == "demo"
+        # The present referenced file is bundled…
+        assert bundle.files["references/guide.md"] == b"# guide"
+        # …and the missing one is warned about and skipped, not fatal.
+        assert "references/missing.md" not in bundle.files
+        # A referenced file that never arrived is a hole the preview must surface.
+        assert bundle.metadata["complete"] is False
+
+    def test_fetch_marks_a_full_tree_bundle_complete(self):
+        md = "---\nname: demo\ndescription: demo\n---\n\nSee [guide](references/guide.md).\n"
+        tree_entries = [
+            {"path": "skills/demo/references/guide.md", "type": "blob", "mode": "100644"},
+        ]
+        source = self._source()
+        with patch.object(source, "_fetch_file_content", return_value=md), \
+             patch.object(source, "_get_repo_tree", return_value=("main", tree_entries)), \
+             patch.object(source, "_fetch_file_bytes", return_value=b"# guide"):
+            bundle = source.fetch("owner/repo/skills/demo")
+
+        assert bundle is not None
+        assert bundle.metadata["complete"] is True
+
+    def test_fetch_marks_a_failed_tree_blob_download_incomplete(self):
+        """A transient blob failure ships a partial file list; the flag must say so."""
+        md = "---\nname: demo\ndescription: demo\n---\n\nBody.\n"
+        tree_entries = [
+            {"path": "skills/demo/scripts/run.sh", "type": "blob", "mode": "100644"},
+        ]
+        source = self._source()
+        with patch.object(source, "_fetch_file_content", return_value=md), \
+             patch.object(source, "_get_repo_tree", return_value=("main", tree_entries)), \
+             patch.object(source, "_fetch_file_bytes", return_value=None):
+            bundle = source.fetch("owner/repo/skills/demo")
+
+        assert bundle is not None
+        assert "scripts/run.sh" not in bundle.files
+        assert bundle.metadata["complete"] is False
+        # No tree sha recorded either: the update check must re-fetch the gap (#101454).
+        assert bundle.metadata["source_revision"] == ""
+
+    def test_fetch_marks_a_treeless_bundle_incomplete(self):
+        """Without a repo tree only SKILL.md + referenced files were fetched — the
+        manifest may not cover the whole skill directory."""
+        md = "---\nname: demo\ndescription: demo\n---\n\nSee [guide](references/guide.md).\n"
+        source = self._source()
+        with patch.object(source, "_fetch_file_content", return_value=md), \
+             patch.object(source, "_get_repo_tree", return_value=None), \
+             patch.object(source, "_fetch_file_bytes", return_value=b"# guide"):
+            bundle = source.fetch("owner/repo/skills/demo")
+
+        assert bundle is not None
+        assert bundle.files["references/guide.md"] == b"# guide"
+        assert bundle.metadata["complete"] is False

@@ -76,6 +76,21 @@ describe('SkillDetail lock control', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
+  it('warns when the adapter says the fetched bundle may be incomplete', () => {
+    render(<SkillFiles complete={false} files={['SKILL.md', 'scripts/run.py']} />)
+    expect(
+      screen.getByText(
+        'Some files could not be fetched from the source, so this list may be incomplete. Files not shown here were not reviewed.'
+      )
+    ).toBeTruthy()
+  })
+
+  it('shows no completeness warning when the bundle fetched everything', () => {
+    render(<SkillFiles complete files={['SKILL.md', 'scripts/run.py']} />)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByText(/could not be fetched/)).toBeNull()
+  })
+
   it('shows hidden and dependency paths collapsed without hiding regular scripts', () => {
     render(<SkillFiles files={['.hidden/run.sh', 'venv/run.py', 'site-packages/pkg.py', 'scripts/example.py']} />)
     for (const name of ['.hidden/', 'venv/', 'site-packages/']) {

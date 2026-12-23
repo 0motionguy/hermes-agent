@@ -80,15 +80,16 @@ function FileList({ node, base }: { node: Directory; base?: string }) {
 
 /** Only public GitHub directories have a known per-file destination. Local and
  * provider manifests are display data, never paths for the desktop filesystem. */
-export function SkillFiles({ files = [], nodeModulesDirs = [], sourceUrl, truncated }: {
+export function SkillFiles({ files = [], nodeModulesDirs = [], sourceUrl, truncated, complete = true }: {
   files?: string[]
   nodeModulesDirs?: string[]
   sourceUrl?: string | null
   truncated?: boolean
+  complete?: boolean
 }) {
   const { t } = useI18n()
 
-  if (!files.length && !nodeModulesDirs.length && !truncated) {
+  if (!files.length && !nodeModulesDirs.length && !truncated && complete) {
     return null
   }
 
@@ -106,6 +107,12 @@ export function SkillFiles({ files = [], nodeModulesDirs = [], sourceUrl, trunca
         <p className="flex items-start gap-1.5 leading-relaxed text-foreground" role="alert">
           <AlertTriangle aria-hidden className="mt-0.5 size-3.5 shrink-0 text-ds-warning" />
           <span>{t.catalog.nodeModulesWarning}</span>
+        </p>
+      )}
+      {!complete && (
+        <p className="flex items-start gap-1.5 leading-relaxed text-foreground" role="alert">
+          <AlertTriangle aria-hidden className="mt-0.5 size-3.5 shrink-0 text-ds-warning" />
+          <span>{t.catalog.incompleteBundle}</span>
         </p>
       )}
       <div className="max-h-64 overflow-auto font-mono wrap-anywhere text-(--ui-text-secondary)">

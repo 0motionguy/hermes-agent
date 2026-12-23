@@ -133,25 +133,81 @@ class TestSkillContent:
         assert manifest["files_truncated"]
         assert manifest["node_modules_dirs"] == ["assets/node_modules"]
 
+    def test_manifest_records_later_node_modules_after_the_file_cap(self, tmp_path, monkeypatch):
+        from hermes_cli.web_routers import skills
+
+        node_modules = tmp_path / "node_modules"
+        for i in range(601):
+            package = node_modules / f"pkg{i:03d}"
+            package.mkdir(parents=True)
+            for name in ("package.json", "index.js", "LICENSE"):
+                (package / name).write_text("bundled")
+        (tmp_path / "scripts" / "node_modules").mkdir(parents=True)
+        manifest = skills._skill_manifest(tmp_path)
+        assert len(manifest["files"]) == skills._MANIFEST_LIMIT
+        assert manifest["files_truncated"]
+        # Packages queued before the cap must not spend the directory budget.
+        assert manifest["node_modules_dirs"] == ["node_modules", "scripts/node_modules"]
+
+    def test_manifest_prioritizes_ordinary_folders_over_hidden_and_dependency_trees(self, tmp_path):
+        from hermes_cli.web_routers import skills
+
+        (tmp_path / "SKILL.md").write_text("Readable")
+        venv = tmp_path / ".venv"
+        for i in range(601):
+            (venv / f"lib{i:03d}").mkdir(parents=True)
+        (tmp_path / "scripts" / "node_modules").mkdir(parents=True)
+        manifest = skills._skill_manifest(tmp_path)
+        assert manifest["files"] == ["SKILL.md"]
+        assert manifest["files_truncated"]
+        assert manifest["node_modules_dirs"] == ["scripts/node_modules"]
+
+    def test_manifest_bounds_entries_even_in_one_wide_folder(self, tmp_path, monkeypatch):
+        from contextlib import nullcontext
+        from hermes_cli.web_routers import skills
+
+        tmp_path = tmp_path / "wide"
+        tmp_path.mkdir()
+        for i in range(5):
+            (tmp_path / str(i)).touch()
+        with skills.os.scandir(tmp_path) as scan:
+            entries = iter(list(scan))
+        monkeypatch.setattr(skills, "_MANIFEST_ENTRY_LIMIT", 2)
+        monkeypatch.setattr(skills.os, "scandir", lambda path: nullcontext(entries))
+        manifest = skills._skill_manifest(tmp_path)
+        assert manifest["files_truncated"]
+        assert len(manifest["files"]) == 2
+        assert len(list(entries)) == 3
+
     def test_manifest_skips_junctions_and_unreadable_or_unencodable_entries(self, tmp_path, monkeypatch):
+        import contextlib
         from pathlib import Path
+        from types import SimpleNamespace
         from hermes_cli.web_routers import skills
         from pm import filesystem
 
-        def walk(root, onerror=None):
-            dirs = ["junction", "blocked-dir", "visible"]
-            yield root, dirs, ["SKILL.md", "blocked-file", "caf\udce9.txt", "café.txt"]
-            for name in dirs:
-                yield root / name, [], ["nested.txt"]
-            if onerror:
-                onerror(PermissionError())
+        def entry(name, *, directory=False):
+            return SimpleNamespace(
+                name=name,
+                path=str(tmp_path / name),
+                is_dir=lambda follow_symlinks=False, d=directory: d,
+            )
+
+        @contextlib.contextmanager
+        def scandir(root):
+            if Path(root) == tmp_path:
+                yield iter([entry("junction", directory=True), entry("blocked-dir", directory=True),
+                            entry("visible", directory=True), entry("SKILL.md"), entry("blocked-file"),
+                            entry("caf\udce9.txt"), entry("café.txt")])
+            else:
+                yield iter([entry("nested.txt")])
 
         def link(path):
             if path.name.startswith("blocked"):
                 raise PermissionError()
             return False
 
-        monkeypatch.setattr(skills.os, "walk", walk)
+        monkeypatch.setattr(skills.os, "scandir", scandir)
         monkeypatch.setattr(filesystem, "is_junction", lambda path: path.name == "junction")
         monkeypatch.setattr(Path, "is_symlink", link)
         monkeypatch.setattr(Path, "is_file", lambda path: True)

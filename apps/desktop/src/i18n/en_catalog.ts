@@ -69,6 +69,7 @@ export const enCatalog: CatalogTranslations = {
   pinned: 'Reviewed commit',
   nodeModulesWarning: 'This skill includes node_modules. Review the bundled code before running the skill.',
   partialFileList: 'Some files or folders are not shown. This list may omit node_modules folders.',
+  incompleteBundle: 'Some files could not be fetched from the source, so this list may be incomplete. Files not shown here were not reviewed.',
   snapshotHint: 'From the Hermes catalog. Browsing never contacts source repositories.',
   installHint: 'Review the source before installing. Changes apply to new sessions.',
   results: (count: number) => `${count.toLocaleString()} result${count === 1 ? '' : 's'}`,

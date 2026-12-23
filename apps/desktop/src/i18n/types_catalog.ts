@@ -71,6 +71,7 @@ export interface CatalogTranslations {
   pinned: string
   nodeModulesWarning: string
   partialFileList: string
+  incompleteBundle: string
   snapshotHint: string
   installHint: string
   results: (count: number) => string

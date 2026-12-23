@@ -70,7 +70,7 @@ export function SkillPreview({ dialog, ...target }: PreviewTarget & { dialog?: b
 
   return (
     <>
-      <SkillFiles files={query.data.files} sourceUrl={resolvedDirectory(query.data.source_url)} />
+      <SkillFiles complete={query.data.complete} files={query.data.files} sourceUrl={resolvedDirectory(query.data.source_url)} />
       <section className="min-w-0 space-y-2">
         <h4 className="text-xs font-medium">SKILL.md</h4>
         {/* Uninstalled instructions are untrusted. Show the complete source as inert text. */}

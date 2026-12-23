@@ -725,6 +725,25 @@ class TestSkillsHubPreviewEndpoint:
         # Binary file is masked, text files decode.
         assert "icon.png" in body["files"]
         assert sorted(body["files"]) == ["SKILL.md", "icon.png", "notes.txt"]
+        # Sources that don't set the completeness flag (local, fakes) are complete.
+        assert body["complete"] is True
+
+    def test_preview_surfaces_adapter_completeness_flag(self, monkeypatch):
+        """A bundle fetched without a full tree (or with a failed support-file
+        download) must not preview as a complete file list."""
+        monkeypatch.setattr(
+            "tools.skills_hub_search.create_source_router", list
+        )
+        identifier = "github/owner/repo/x"
+        bundle = _FakeBundle(identifier)
+        bundle.metadata = {"source_url": "https://github.com/owner/repo/tree/main/x", "complete": False}
+        monkeypatch.setattr(
+            "hermes_cli.skills_hub._resolve_source_meta_and_bundle",
+            lambda ident, sources: (_FakeMeta(identifier), bundle, None),
+        )
+        r = self.client.get(f"/api/skills/hub/preview?identifier={identifier}")
+        assert r.status_code == 200
+        assert r.json()["complete"] is False
 
     def test_preview_uses_the_resolved_bundle_not_catalog_metadata(self, monkeypatch):
         identifier = "official/creative/example"

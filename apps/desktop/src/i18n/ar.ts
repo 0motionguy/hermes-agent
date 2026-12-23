@@ -116,6 +116,7 @@ export const arOverrides = {
     pinned: 'التزام تمت مراجعته',
     nodeModulesWarning: 'تتضمن هذه المهارة مجلد node_modules. راجع الكود المرفق قبل تشغيل المهارة.',
     partialFileList: 'بعض الملفات أو المجلدات غير معروضة. قد لا تظهر مجلدات node_modules في القائمة.',
+    incompleteBundle: 'تعذر جلب بعض الملفات من المصدر، لذا قد تكون هذه القائمة غير مكتملة. الملفات غير المعروضة لم تتم مراجعتها.',
     snapshotHint: 'من كتالوج Hermes. لا يتصل التصفح بمستودعات المصدر مطلقًا.',
     installHint: 'راجع المصدر قبل التثبيت. تسري التغييرات على الجلسات الجديدة.',
     results: (count: number) => `النتائج: ${count.toLocaleString('ar')}`,

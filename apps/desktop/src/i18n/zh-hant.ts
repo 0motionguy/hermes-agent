@@ -126,6 +126,7 @@ export const zhHantOverrides = {
     pinned: '已審核的提交',
     nodeModulesWarning: '此技能包含 node_modules。執行技能前，請檢查其中的程式碼。',
     partialFileList: '部分檔案或資料夾未顯示，可能包含 node_modules 資料夾。',
+    incompleteBundle: '部分檔案無法從來源取得，此清單可能不完整。未顯示的檔案未經審查。',
     snapshotHint: '內容來自 Hermes 目錄。瀏覽時不會連線至來源程式碼儲存庫。',
     installHint: '安裝前請檢查原始碼。變更將於新的工作階段生效。',
     results: (count: number) => `${count.toLocaleString('zh-Hant')} 個結果`,

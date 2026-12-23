@@ -292,6 +292,7 @@
   "catalog.loadFailed": ["de","es","fr"],
   "catalog.middleware": ["de","es","fr"],
   "catalog.more": ["de","es","fr"],
+  "catalog.incompleteBundle": ["de","es","fr"],
   "catalog.moreToExplore": ["ar","de","es","fr","ja","ru","zh","zh-hant"],
   "catalog.moreToExploreBlurb": ["ar","de","es","fr","ja","ru","zh","zh-hant"],
   "catalog.mostStarred": ["de","es","fr"],

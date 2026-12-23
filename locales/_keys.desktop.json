@@ -809,6 +809,7 @@
     "catalog.filters",
     "catalog.filtersActive",
     "catalog.hooks",
+    "catalog.incompleteBundle",
     "catalog.install",
     "catalog.installComplete",
     "catalog.installDescription",
