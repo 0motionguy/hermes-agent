@@ -8,6 +8,7 @@ import threading
 import time
 from typing import Any, Dict, Iterator, List, Optional
 from agent.interrupt_compat import request_hard_interrupt
+from agent.subagents.live_log import show_transcript_paths
 from tools.registry import tool_error
 
 logger = logging.getLogger("agent.subagents.spawn")  # log-record parity with the origin module
@@ -183,20 +184,20 @@ def _request_stop(subagent_id: str, *, agent: Any = None, surface: str = "TUI") 
     """``(stopped, never_starts)``. The stop flag is set under the registry lock, so ``never_starts`` is a
     guarantee: the record was still queued and its run had not claimed its start (:func:`_claim_queued_start`),
     so that run will see the flag and never start. A starting run (claimed, still leasing its credential) is
-    refused by :func:`_register_subagent` instead. *agent*: the child the caller resolved; a record now holding
-    another child (a recycled id) is not stopped."""
+    refused by :func:`_register_subagent` instead. *agent*: the child the caller authorized, stopped even if its
+    public id now names another child (only its own queued record can make ``never_starts`` true)."""
     with _active_subagents_lock:
         record = _active_subagents.get(subagent_id) or {}
         found = record.get("agent")
-        if found is None or (agent is not None and found is not agent):
+        agent = found if agent is None else agent
+        if agent is None:
             return False, False
-        agent = found
         agent._delegate_stop_requested = True  # read where a run that never started settles its record
-        never_starts = record.get("status") == "queued" and not record.get("start_claimed")
+        never_starts = found is agent and record.get("status") == "queued" and not record.get("start_claimed")
     try:
         ok = bool(request_hard_interrupt(agent, f"Interrupted via {surface} ({subagent_id})"))
     except Exception as exc:  # the child's own interrupt hook: any failure leaves the stop flag set
-        logger.debug("interrupt_subagent(%s) failed: %s", subagent_id, exc, exc_info=True)
+        logger.debug("interrupt_child(%s) failed: %s", subagent_id, exc, exc_info=True)
         ok = False
     # A child that never starts is stopped by the flag alone, whatever its interrupt hook did.
     return ok or never_starts, never_starts
@@ -207,6 +208,13 @@ def interrupt_subagent(subagent_id: str) -> bool:
     (cooperative: the flag propagates to in-flight tools and recurses into
     grandchildren via AIAgent.interrupt()). True iff a matching subagent was found."""
     return _request_stop(subagent_id)[0]
+
+
+def interrupt_child(agent: Any, subagent_id: str, *, source: str = "TUI") -> bool:
+    """Stop the authorized child object even if its public id is reassigned."""
+    if agent is None:  # nothing was authorized: never fall back to whatever the id names now
+        return False
+    return _request_stop(subagent_id, agent=agent, surface=source)[0]
 
 def _subagent_transport_matches(record, transport) -> bool:
     """Authority follows the owning session's LIVE transport slot, read at check time.
@@ -342,6 +350,7 @@ def _owns_subagent_record(record: dict[str, Any], parent_agent: Any) -> bool:
 def _list_payload(parent_agent: Any) -> dict[str, Any]:
     with _active_subagents_lock:
         records = list(_active_subagents.values())
+    show_paths = show_transcript_paths()
     entries = []
     for r in records:
         if not _owns_subagent_record(r, parent_agent):
@@ -355,7 +364,7 @@ def _list_payload(parent_agent: Any) -> dict[str, Any]:
             "status": r.get("status"),
             "running_seconds": round(time.time() - started, 1) if isinstance(started, (int, float)) else None,
             "accepting_steer": bool(r.get("accepting_steer", False)),
-            "live_transcript": getattr(r.get("agent"), "_live_transcript_path", None),
+            "live_transcript": getattr(r.get("agent"), "_live_transcript_path", None) if show_paths else None,
         })
     from agent.subagents.auto_resume import waiting_entries
     live = {e["subagent_id"] for e in entries}
@@ -389,8 +398,12 @@ def _handle_control_action(action: str, subagent_id: Optional[str], message: Opt
                                "note": "It will not resume automatically; its worktree is no longer kept."})
         if dismissed == "recorded":  # this conversation's own continue holds it and has not started it yet
             return json.dumps({"action": "stop", "subagent_id": sid, "status": "stop_recorded",
-                               "note": "Your continue of it is starting: if that continue is refused it ends "
-                                       "stopped and never resumes automatically; if it starts, stop it again."})
+                               "note": "Your continue of it had not started: it will not run and "
+                                       "never resumes automatically. That continue reports that it did not run."})
+        with _active_subagents_lock:  # it attached while its row was read: stop the running child itself
+            record = _active_subagents.get(sid)
+        if record is None and dismissed == "unavailable":
+            return tool_error("Could not confirm Stop in the session store. The child may still run.")
     if record is None or not _owns_subagent_record(record, parent_agent):
         return tool_error(
             f"No live subagent '{sid}' in this conversation's spawn tree. It "
@@ -408,7 +421,7 @@ def _handle_control_action(action: str, subagent_id: Optional[str], message: Opt
                           "and spawn a corrected task, or steer it once action='list' shows it running.")
     never_starts = False
     if action == "stop":
-        ok, never_starts = _request_stop(sid)
+        ok, never_starts = _request_stop(sid, agent=record.get("agent"))
     else:
         ok = steer_subagent(sid, (message or "").strip())
     if ok and never_starts:
