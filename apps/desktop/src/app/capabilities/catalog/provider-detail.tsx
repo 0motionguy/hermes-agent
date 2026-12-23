@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button'
 import { useI18n } from '@/i18n'
 import type { CatalogAction, CatalogSource } from '@/types/skill-catalog'
 
+import { SkillFiles } from '../skills/skill-files'
+
 import { CatalogAlert } from './catalog-alert'
 import type { CatalogEntry } from './catalog-data'
 import { PROVIDER_PREVIEW_KEY, type useProviderCatalog, type useProviderUpdates } from './provider-catalog'
@@ -50,6 +52,12 @@ export function ProviderDetail({ entry, profile }: { entry: CatalogEntry; profil
     {entry.management?.managed_state === 'installed' && <p>{c.managed}</p>}
     {query.isPending && <p role="status">{t.skills.loading}</p>}
     {query.error && <><p role="alert">{query.error.message}</p><Button onClick={() => void query.refetch()} size="sm" variant="secondary">{t.catalog.retry}</Button></>}
-    {query.data && <><h4>{c.preview}</h4><pre className="whitespace-pre-wrap break-words text-xs text-(--ui-text-secondary)">{query.data.skill_md}</pre></>}
+    {query.data && (
+      <>
+        <SkillFiles files={query.data.files.map(file => file.path)} truncated={!query.data.preview_complete} />
+        <h4>{c.preview}</h4>
+        <pre className="whitespace-pre-wrap wrap-anywhere text-xs text-(--ui-text-secondary)" data-selectable-text="true">{query.data.skill_md}</pre>
+      </>
+    )}
   </section>
 }

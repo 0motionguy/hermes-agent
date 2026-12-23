@@ -165,6 +165,28 @@ it.each([
   await waitFor(() => expect(container.querySelector('[data-entry-id]')?.getAttribute('data-entry-id')).toBe(identifier))
 })
 
+it('only previews the opened public skill, using its exact install target and active profile', async () => {
+  const target = 'official/creative/movie'
+  queryClient.setQueryData(['public-catalog', 'skills'], parseCatalog('skills', [
+    { name: 'Film', source: 'optional', installIdentifier: target }
+  ]))
+  setup()
+  const open = await screen.findByRole('button', { name: 'Film' })
+  expect(requests('preview')).toHaveLength(0)
+  const bundle = { skill_md: '# Make a movie', files: ['SKILL.md', 'scripts/nested/movie.py'] }
+  const serve = api.getMockImplementation()!
+  api.mockImplementation(request => request.path.includes('/preview') ? Promise.resolve(bundle) : serve(request))
+  fireEvent.click(open)
+  const dialog = within(await screen.findByRole('dialog'))
+  expect(await dialog.findByText(/Make a movie/)).toBeTruthy()
+  expect(requests('preview')[0][0]).toMatchObject({
+    path: `/api/skills/hub/preview?identifier=${encodeURIComponent(target)}`, profile: 'alice', connectionId: 'local'
+  })
+  expect(dialog.getByRole('link', { name: 'Source' }).getAttribute('href')).toMatch(/tree\/main\/optional-skills\/creative\/movie$/)
+  expect(dialog.getByText('movie.py').closest('details')?.textContent).toContain('nested')
+  expect(requests('install')).toHaveLength(0)
+})
+
 it('keeps the public snapshot footer off a provider row in the list detail', async () => {
   $catalogCardView.set(false)
   const { container } = setup()

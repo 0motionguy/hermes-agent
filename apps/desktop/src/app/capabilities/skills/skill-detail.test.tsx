@@ -15,7 +15,7 @@ const notifyError = vi.fn()
 
 vi.mock('@/hermes', async importOriginal => ({
   ...(await importOriginal<typeof HermesApi>()),
-  getSkillContent: async (name: string) => ({ content: `---\nname: ${name}\n---\n\n# body\n`, name, path: '' }),
+  getSkillContent: async (name: string) => ({ content: `---\nname: ${name}\n---\n\n# body\n`, name, path: '', files: ['SKILL.md', 'references/notes.md'] }),
   setSkillLocked: (name: string, locked: boolean, profile?: unknown) => setSkillLocked(name, locked, profile)
 }))
 
@@ -55,6 +55,13 @@ describe('SkillDetail lock control', () => {
   })
 
   afterEach(() => cleanup())
+
+  it('shows the installed manifest next to the local instructions', async () => {
+    seed({ category: 'x', description: '', enabled: true, name: 'local', provenance: 'agent' })
+    renderDetail('local')
+    expect((await screen.findByText('notes.md')).closest('details')?.textContent).toContain('references')
+    expect(screen.getByText(/body/)).toBeTruthy()
+  })
 
   it('locks any provenance (bundled here) with the scoped profile', async () => {
     seed({ category: 'x', description: '', enabled: true, locked: false, name: 'arxiv', provenance: 'bundled' })

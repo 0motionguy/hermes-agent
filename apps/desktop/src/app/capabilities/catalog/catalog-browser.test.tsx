@@ -127,7 +127,7 @@ describe.each(['skills', 'plugins'] as const)('%s catalog layouts', kind => {
     fireEvent.click(screen.getByRole('button', { name: 'alpha' }))
     const dialog = screen.getByRole('dialog', { name: 'alpha' })
 
-    expect(within(dialog).getByRole('link', { name: 'Repository' }).getAttribute('href')).toBe(entries[0].sourceUrl)
+    expect(within(dialog).getByRole('link', { name: kind === 'skills' ? 'Source' : 'Repository' }).getAttribute('href')).toBe(entries[0].sourceUrl)
     expect(within(dialog).getByRole('link', { name: 'Documentation' }).getAttribute('href')).toBe(entries[0].docsUrl)
     fireEvent.click(within(dialog).getByRole('button', { name: 'Install alpha' }))
     expect(onInstall).toHaveBeenCalledExactlyOnceWith(entries[0])

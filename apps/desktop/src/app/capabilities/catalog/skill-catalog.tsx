@@ -13,6 +13,7 @@ import type { SkillInfo } from '@/types/hermes'
 import type { CatalogSource } from '@/types/skill-catalog'
 import type { SkillHubSourcesResponse } from '@/types/skill-hub'
 
+import { SkillPreview } from '../skills/skill-preview'
 import { skillSearchTerms } from '../skills/skills-data'
 
 import { CatalogAlert } from './catalog-alert'
@@ -48,8 +49,7 @@ interface SkillCatalogProps {
 }
 
 /** The profile's installed skills as catalog rows, with the lookups the browser matches the public
- *  feed against. Memoized across visits on the query results' identities: the browser's own
- *  ~100k-row merge is keyed on what this returns, so a fresh object per mount would redo it all. */
+ *  feed against. A stable result lets the browser reuse the merged catalog across visits. */
 const installedSkillCatalog = memoArgs(function installedSkillCatalog(
   ...args: Parameters<typeof buildSkillCatalog>
 ) {
@@ -350,7 +350,21 @@ function ScopedSkillCatalog({
           return <p role="status">{bootstrapPending ? t.skills.loading : t.catalog.provider.unavailable}</p>
         }
 
-        return skill ? renderInstalledDetail(skill, inDialog) : null
+        if (skill) {
+          return renderInstalledDetail(skill, inDialog)
+        }
+
+        const identifier = installIdentifier(entry)
+
+        return identifier ? (
+          <SkillPreview
+            dialog={inDialog}
+            identifier={identifier}
+            key={`${scope}:${identifier}`}
+            profile={profile}
+            sourceUrl={entry.sourceUrl}
+          />
+        ) : null
       }}
       searchHints={searchHints}
       sourceMore={providers.sourceMore}

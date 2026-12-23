@@ -15,6 +15,7 @@ import { usePortalShell } from '@/store/shell-variant'
 import type { SkillInfo } from '@/types/hermes'
 
 import { parseFrontmatter } from './frontmatter'
+import { SkillFiles } from './skill-files'
 import { isEditableProvenance } from './skill-provenance'
 import { skillsQueryKey } from './skills-data'
 
@@ -124,6 +125,7 @@ export function SkillDetail({
         </div>
         <p className="text-xs text-(--ui-text-tertiary)">{locked ? t.skills.lockHint : t.skills.unlockedHint}</p>
       </div>
+      {!editor && <SkillFiles files={contentQuery.data?.files} key={skill.name} truncated={contentQuery.data?.files_truncated} />}
       {editor ??
         (contentQuery.isLoading ? (
           redesign ? (
